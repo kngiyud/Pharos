@@ -1,0 +1,551 @@
+// Agen Riset Token — server proxy + API.
+// Node.js modul bawaan SAJA (tanpa npm install).
+// Semua panggilan CoinGecko/RPC/RugCheck/Jupiter terjadi di SISI SERVER.
+// Kunci CoinGecko dibaca dari env COINGECKO_API_KEY, tidak pernah dikirim ke
+// browser, tidak pernah di-log, dan tidak pernah muncul di respons API
+// (dijaga oleh sendJson). Tanpa kunci -> mode demo (data contoh, ditandai).
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, VERDICT_LABELS,
+} from './verdict.mjs';
+import { parseLiveCheck, mapAuthority } from './live-check.mjs';
+import {
+  DEMO_TIME, DEMO_TIME_LABEL, DEMO_CHECKS, DEMO_HISTORY, DEMO_WATCH,
+  DEMO_ALERTS, demoCandidates, demoCheckFor, demoCompareFor,
+} from './demo-data.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const DATA_FILE = path.join(__dirname, 'data.json');
+const PORT = Number(process.env.PORT || 3000);
+const CG_KEY = process.env.COINGECKO_API_KEY || '';
+const CG_HOST = 'https://pro-api.coingecko.com/api/v3';
+const RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+const MODE = CG_KEY ? 'live' : 'demo';
+const SOL_MINT = 'So11111111111111111111111111111111111111112';
+
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+const nowLabel = () =>
+  new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':') + ' WIB';
+
+// ---------- state ----------
+let state;
+if (MODE === 'demo') {
+  state = {
+    history: structuredClone(DEMO_HISTORY),
+    watch: structuredClone(DEMO_WATCH),
+    alerts: structuredClone(DEMO_ALERTS),
+    alertKeys: new Set(),
+  };
+} else {
+  state = { history: [], watch: [], alerts: [], alertKeys: new Set() };
+  try {
+    const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    state.history = saved.history || [];
+    state.watch = saved.watch || [];
+    state.alerts = saved.alerts || [];
+    state.alertKeys = new Set(saved.alertKeys || []);
+  } catch { /* mulai kosong */ }
+}
+function saveState() {
+  if (MODE === 'demo') return;
+  try {
+    fs.writeFileSync(DATA_FILE, JSON.stringify({
+      history: state.history.slice(0, 50),
+      watch: state.watch,
+      alerts: state.alerts.slice(0, 200),
+      alertKeys: [...state.alertKeys].slice(-500),
+    }, null, 2));
+  } catch { /* penyimpanan gagal: tetap jalan di memori */ }
+}
+
+// ---------- http helpers ----------
+async function fetchJson(url, { headers = {}, method = 'GET', body = null, timeoutMs = 8000 } = {}) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { method, headers: { accept: 'application/json', ...headers }, body, signal: ctrl.signal });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* bukan JSON */ }
+    return { ok: res.ok, status: res.status, json, text };
+  } catch (e) {
+    return { ok: false, status: 0, json: null, error: String(e && e.name ? e.name : e) };
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// Allowlist path CoinGecko — tidak ada path lain yang boleh dipanggil.
+const CG_ALLOW = [
+  '/onchain/search/pools',
+  '/onchain/networks/solana/tokens/',
+  '/onchain/networks/solana/pools/',
+  '/onchain/simple/networks/solana/token_price/',
+  '/onchain/pools/megafilter',
+  '/onchain/categories/',
+];
+async function cgGet(path, params = {}) {
+  if (!CG_ALLOW.some((p) => path === p || path.startsWith(p))) {
+    return { ok: false, status: 400, json: null, error: 'path tidak diizinkan' };
+  }
+  const qs = new URLSearchParams(params).toString();
+  const url = CG_HOST + path + (qs ? '?' + qs : '');
+  return fetchJson(url, { headers: { 'x-cg-pro-api-key': CG_KEY } });
+}
+
+async function rpcGetAccountInfo(mint) {
+  const r = await fetchJson(RPC_URL, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getAccountInfo', params: [mint, { encoding: 'jsonParsed' }] }),
+    timeoutMs: 8000,
+  });
+  if (!r.ok || !r.json) return { ok: false, value: null };
+  return { ok: true, value: r.json.result ? r.json.result.value : null };
+}
+
+async function rugCheck(mint) {
+  const r = await fetchJson(`https://api.rugcheck.xyz/v1/tokens/${mint}/report`, { timeoutMs: 6000 });
+  if (!r.ok || !r.json) return { ok: false, data: null };
+  return { ok: true, data: r.json };
+}
+
+async function jupiterQuote(inputMint, amount) {
+  const url = `https://quote-api.jup.ag/v6/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${SOL_MINT}&amount=${encodeURIComponent(amount)}&slippageBps=50`;
+  const r = await fetchJson(url, { timeoutMs: 6000 });
+  if (!r.ok || !r.json || !r.json.outAmount) return { ok: false, data: null };
+  return { ok: true, data: r.json };
+}
+
+async function liveCheck(mint) {
+  // Langkah 1: info dulu — simbolnya dipakai untuk mencari pool, karena
+  // pencarian pool memakai NAMA/SIMBOL, bukan alamat mint (terverifikasi:
+  // query=alamat mengembalikan 0 pool; query=simbol + filter base_token cocok).
+  const infoR = await cgGet(`/onchain/networks/solana/tokens/${mint}/info`);
+  const info = infoR.ok ? infoR.json : null;
+  const symbol = info?.data?.attributes?.symbol || info?.data?.attributes?.name || mint;
+  const [tokenR, holdersR, searchR, priceR, rpcR, rugR] = await Promise.all([
+    cgGet(`/onchain/networks/solana/tokens/${mint}`),
+    cgGet(`/onchain/networks/solana/tokens/${mint}/top_holders`),
+    cgGet('/onchain/search/pools', { query: symbol, network: 'solana' }),
+    cgGet(`/onchain/simple/networks/solana/token_price/${mint}`, { include_24hr_price_change: 'true', include_total_reserve_in_usd: 'true' }),
+    rpcGetAccountInfo(mint),
+    rugCheck(mint),
+  ]);
+  const tokenData = tokenR.ok ? tokenR.json : null;
+  const topHolders = holdersR.ok ? holdersR.json?.data ?? null : null;
+
+  // Pilih pool dengan reserve terbesar yang base token-nya cocok dengan mint.
+  let pool = null;
+  if (searchR.ok && Array.isArray(searchR.json?.data)) {
+    const pools = searchR.json.data.filter((p) => p?.relationships?.base_token?.data?.id === `solana_${mint}`);
+    pools.sort((a, b) => Number(b.attributes?.reserve_in_usd || 0) - Number(a.attributes?.reserve_in_usd || 0));
+    const best = pools[0];
+    if (best) {
+      const poolId = (best.id || '').replace(/^solana_/, '');
+      const detail = await cgGet(`/onchain/networks/solana/pools/${poolId}`);
+      pool = detail.ok && detail.json?.data ? detail.json.data : best;
+    }
+  }
+  const price = priceR.ok ? priceR.json : null;
+  const rpc = rpcR.ok ? rpcR.value : null;
+  const rug = rugR.ok ? rugR.data : null;
+
+  // Token tidak terindeks sama sekali -> tidak ada hasil. Tapi bila RPC
+  // menemukan akun mint-nya (atau RugCheck menjawab), tokennya ADA — kembalikan
+  // pemeriksaan sebagian, bukan "tidak ada hasil".
+  const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug;
+  if (nothingFound) return null;
+
+  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug }, nowLabel());
+}
+
+async function runCheck(mint) {
+  if (MODE === 'demo') return demoCheckFor(mint);
+  const result = await liveCheck(mint);
+  return result; // null = tidak ada hasil
+}
+
+function recordHistory(check) {
+  const prev = state.history.find((h) => h.address === check.token.address);
+  const entry = {
+    address: check.token.address,
+    name: check.token.name,
+    symbol: check.token.symbol,
+    verdict: check.verdict,
+    score: check.score,
+    checkedAt: check.fetchedAt,
+    checkedAtLabel: check.fetchedAtLabel,
+    recorded: !!check.recorded,
+    signals: check.signals,
+    changes: prev ? diffChecks(prev, check) : [],
+  };
+  state.history = [entry, ...state.history.filter((h) => h.address !== check.token.address)].slice(0, 50);
+  return entry;
+}
+
+function applyAlertsFor(check, prevSignals) {
+  if (!prevSignals) return [];
+  const prev = { token: { name: check.token.name }, signals: prevSignals, verdict: null, score: null };
+  // Verdict sebelumnya diambil dari entri watch sebelum diperbarui.
+  const watched = state.watch.find((w) => w.address === check.token.address);
+  prev.verdict = watched?.prevVerdict ?? null;
+  prev.score = watched?.prevScore ?? 0;
+  if (prev.verdict === null) return [];
+  const alerts = detectAlerts(prev, check);
+  const fresh = [];
+  for (const a of alerts) {
+    const key = `${check.token.address}|${a.type}|${a.before}|${a.after}`;
+    if (state.alertKeys.has(key)) continue;
+    state.alertKeys.add(key);
+    const alert = {
+      id: `alert-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
+      address: check.token.address, name: check.token.name, type: a.type,
+      title: a.title, detail: a.detail, before: a.before, after: a.after,
+      at: check.fetchedAt, atLabel: check.fetchedAtLabel, read: false,
+      recorded: !!check.recorded,
+      source: 'Agen — rules verdict', url: `https://solscan.io/token/${check.token.address}`,
+    };
+    state.alerts.unshift(alert);
+    fresh.push(alert);
+  }
+  return fresh;
+}
+
+async function recheckWatchlist() {
+  const results = [];
+  for (const w of state.watch) {
+    try {
+      const prevSignals = w.signals;
+      const prevVerdict = w.verdict;
+      const prevScore = w.score;
+      const check = await runCheck(w.address);
+      if (!check) { results.push({ address: w.address, ok: false }); continue; }
+      const watched = state.watch.find((x) => x.address === w.address);
+      if (watched) {
+        watched.prevVerdict = prevVerdict;
+        watched.prevScore = prevScore;
+      }
+      const fresh = applyAlertsFor(check, prevSignals);
+      if (watched) {
+        watched.verdict = check.verdict;
+        watched.score = check.score;
+        watched.signals = check.signals;
+        watched.lastCheckedAt = check.fetchedAt;
+        watched.lastCheckedAtLabel = check.fetchedAtLabel;
+        delete watched.prevVerdict;
+        delete watched.prevScore;
+      }
+      recordHistory(check);
+      results.push({ address: w.address, ok: true, newAlerts: fresh.length });
+    } catch {
+      results.push({ address: w.address, ok: false });
+    }
+  }
+  saveState();
+  return results;
+}
+
+// ---------- routing ----------
+function sendJson(res, status, obj) {
+  const body = JSON.stringify(obj);
+  // Penjaga: kunci API tidak boleh bocor ke respons apa pun.
+  if (CG_KEY && body.includes(CG_KEY)) {
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: 'internal' }));
+    return;
+  }
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function sendFile(res, filePath, type) {
+  fs.readFile(filePath, (err, data) => {
+    if (err) { res.writeHead(404); res.end('not found'); return; }
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' });
+    res.end(data);
+  });
+}
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let buf = '';
+    req.on('data', (c) => { buf += c; if (buf.length > 65536) req.destroy(); });
+    req.on('end', () => {
+      try { resolve(JSON.parse(buf || '{}')); } catch { resolve({}); }
+    });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const p = url.pathname;
+
+  if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
+    return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), MIME['.html']);
+  }
+  if (req.method === 'GET' && ['/styles.css', '/app.js', '/logo.svg'].includes(p)) {
+    const file = path.join(PUBLIC_DIR, p.slice(1));
+    return sendFile(res, file, MIME[path.extname(file)] || 'application/octet-stream');
+  }
+
+  if (p === '/api/status' && req.method === 'GET') {
+    return sendJson(res, 200, {
+      mode: MODE,
+      sources: { coingecko: MODE === 'live', rpc: true, rugcheck: true, jupiter: MODE === 'live' },
+      note: MODE === 'demo'
+        ? 'Mode demo: kunci COINGECKO_API_KEY tidak disetel. Semua data adalah contoh yang ditandai Recorded.'
+        : 'Mode live: data diambil dari CoinGecko Pro API + Solana RPC + RugCheck.',
+    });
+  }
+
+  if (p === '/api/candidates' && req.method === 'GET') {
+    const q = (url.searchParams.get('q') || '').slice(0, 200).trim();
+    if (!q) return sendJson(res, 200, { candidates: [], recorded: MODE === 'demo' });
+    if (MODE === 'demo') {
+      return sendJson(res, 200, { candidates: demoCandidates(q), recorded: true });
+    }
+    // Live: cari pool lewat CoinGecko, kumpulkan calon unik per base token.
+    const r = await cgGet('/onchain/search/pools', { query: q, network: 'solana' });
+    if (!r.ok || !Array.isArray(r.json?.data)) {
+      return sendJson(res, 200, { candidates: [], recorded: false, error: 'Pencarian gagal — coba lagi.' });
+    }
+    const byMint = new Map();
+    for (const pool of r.json.data) {
+      const base = pool?.relationships?.base_token?.data?.id || '';
+      const mint = base.replace(/^solana_/, '');
+      if (!BASE58.test(mint) || byMint.has(mint)) continue;
+      const attrs = pool.attributes || {};
+      const name = (attrs.name || '').split('/')[0].trim();
+      byMint.set(mint, {
+        address: mint, name: name || '?', symbol: name || '?',
+        poolAgeDays: null, liquidityUsd: Number(attrs.reserve_in_usd) || null,
+        holderCount: null, gtVerified: null, note: '',
+      });
+      if (byMint.size >= 5) break;
+    }
+    // Lengkapi verifikasi + holder untuk calon teratas (maks 5, paralel).
+    const cands = [...byMint.values()];
+    await Promise.all(cands.map(async (c) => {
+      const infoR = await cgGet(`/onchain/networks/solana/tokens/${c.address}/info`);
+      const ia = infoR.ok ? infoR.json?.data?.attributes : null;
+      if (ia) {
+        c.name = ia.name || c.name;
+        c.symbol = ia.symbol || c.symbol;
+        c.gtVerified = ia.gt_verified ?? null;
+        c.holderCount = ia.holders?.count ?? null;
+      }
+    }));
+    // Urut: terverifikasi dulu, lalu likuiditas, lalu holder.
+    cands.sort((a, b) => (b.gtVerified === true) - (a.gtVerified === true)
+      || (b.liquidityUsd || 0) - (a.liquidityUsd || 0)
+      || (b.holderCount || 0) - (a.holderCount || 0));
+    if (cands[0]) cands[0].note = 'Paling meyakinkan';
+    return sendJson(res, 200, { candidates: cands, recorded: false });
+  }
+
+  if (p === '/api/check' && req.method === 'GET') {
+    const address = (url.searchParams.get('address') || '').trim();
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid (harus 32–44 karakter base58).' });
+    try {
+      const check = await runCheck(address);
+      if (!check) {
+        return sendJson(res, 200, { noResults: true, address, recorded: MODE === 'demo',
+          message: 'Token tidak ditemukan di indeks CoinGecko. Token bonding-curve yang belum lulus atau token yang belum terindeks tidak bisa diperiksa agen ini.' });
+      }
+      recordHistory(check);
+      saveState();
+      return sendJson(res, 200, check);
+    } catch (e) {
+      return sendJson(res, 502, { error: 'Pemeriksaan gagal — sumber data tidak menjawab. Coba lagi.' });
+    }
+  }
+
+  if (p === '/api/compare' && req.method === 'GET') {
+    const address = (url.searchParams.get('address') || '').trim();
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    if (MODE === 'demo') {
+      return sendJson(res, 200, { items: demoCompareFor(address), recorded: true });
+    }
+    try {
+      const infoR = await cgGet(`/onchain/networks/solana/tokens/${address}/info`);
+      const cats = infoR.ok ? (infoR.json?.data?.attributes?.gt_category_ids || []) : [];
+      // Kumpulkan mint pembanding: dari detail pool kategori (base token),
+      // dilengkapi dari megafilter (base token langsung dari relationships).
+      const found = []; // {mint, h24}
+      const seen = new Set([address]);
+      const takeMint = (mint, h24) => {
+        if (found.length >= 3) return;
+        if (!BASE58.test(mint) || seen.has(mint)) return;
+        seen.add(mint);
+        found.push({ mint, h24: typeof h24 === 'number' ? h24 : null });
+      };
+      if (cats.length > 0) {
+        const catR = await cgGet(`/onchain/categories/${encodeURIComponent(cats[0])}/pools`, { networks: 'solana' });
+        const poolIds = catR.ok && Array.isArray(catR.json?.data) ? catR.json.data.map((d) => d.id).slice(0, 6) : [];
+        const details = await Promise.all(poolIds.map(async (id) => {
+          const poolId = String(id).replace(/^solana_/, '');
+          const d = await cgGet(`/onchain/networks/solana/pools/${poolId}`);
+          return d.ok ? d.json?.data : null;
+        }));
+        for (const d of details) {
+          const baseId = d?.relationships?.base_token?.data?.id || '';
+          takeMint(baseId.replace(/^solana_/, ''), Number(d?.attributes?.price_change_percentage?.h24));
+        }
+      }
+      if (found.length < 3) {
+        const mega = await cgGet('/onchain/pools/megafilter', { networks: 'solana', sort: 'reserve_in_usd_desc', page: '1' });
+        if (mega.ok && Array.isArray(mega.json?.data)) {
+          for (const d of mega.json.data) {
+            const baseId = d?.relationships?.base_token?.data?.id || '';
+            takeMint(baseId.replace(/^solana_/, ''), Number(d?.attributes?.price_change_percentage?.h24));
+            if (found.length >= 3) break;
+          }
+        }
+      }
+      const items = [];
+      for (const { mint: m, h24 } of found) {
+        const [iR, tR, hR] = await Promise.all([
+          cgGet(`/onchain/networks/solana/tokens/${m}/info`),
+          cgGet(`/onchain/networks/solana/tokens/${m}`),
+          cgGet(`/onchain/networks/solana/tokens/${m}/top_holders`),
+        ]);
+        const ia = iR.ok ? iR.json?.data?.attributes : null;
+        const ta = tR.ok ? tR.json?.data?.attributes : null;
+        if (!ia && !ta) continue;
+        let top10 = null;
+        if (ia?.holders?.distribution_percentage?.top_10 !== undefined) top10 = Number(ia.holders.distribution_percentage.top_10);
+        const hData = hR.ok ? hR.json?.data : null;
+        const holders = Array.isArray(hData) ? hData : (hData?.attributes?.holders || []);
+        if (Array.isArray(holders) && holders.length > 0) {
+          const sum = holders.slice(0, 10).reduce((a, h) => a + (Number(h.percentage) || 0), 0);
+          if (sum > 0) top10 = sum;
+        }
+        const sig = {
+          liquidityUsd: ta?.total_reserve_in_usd ? Number(ta.total_reserve_in_usd) : null,
+          top10Pct: top10,
+          mintAuthority: mapAuthority(ia?.mint_authority),
+          freezeAuthority: mapAuthority(ia?.freeze_authority),
+          priceChange24h: h24, poolAgeDays: null, holderCount: ia?.holders?.count ?? null,
+          gtVerified: ia?.gt_verified ?? null, honeypot: 'unknown', creatorPct: null, failed: [],
+        };
+        const v = computeVerdict(sig);
+        items.push({
+          address: m, name: ia?.name || '?', symbol: ia?.symbol || '?',
+          liquidityUsd: sig.liquidityUsd, top10Pct: sig.top10Pct,
+          mintAuthority: sig.mintAuthority, priceChange24h: h24,
+          verdict: v.verdict, score: v.score, recorded: false,
+        });
+        if (items.length >= 3) break;
+      }
+      return sendJson(res, 200, { items, recorded: false, note: items.length < 3 ? 'Hanya menemukan ' + items.length + ' pembanding.' : null });
+    } catch {
+      return sendJson(res, 502, { error: 'Perbandingan gagal — sumber data tidak menjawab.' });
+    }
+  }
+
+  if (p === '/api/quote' && req.method === 'GET') {
+    const inputMint = (url.searchParams.get('inputMint') || '').trim();
+    const amount = (url.searchParams.get('amount') || '').trim();
+    if (!BASE58.test(inputMint) || !/^\d+$/.test(amount)) {
+      return sendJson(res, 400, { error: 'Parameter kuote tidak valid.' });
+    }
+    if (MODE === 'demo') {
+      return sendJson(res, 200, { available: false, reason: 'Mode demo: simulasi jual tidak tersedia — jalurnya tidak tervalidasi dari data contoh.' });
+    }
+    const q = await jupiterQuote(inputMint, amount);
+    if (!q.ok) {
+      return sendJson(res, 200, { available: false, reason: 'Kuote Jupiter tidak menjawab — simulasi jual tidak bisa divalidasi saat ini. Ini bukan bukti token tidak bisa dijual.' });
+    }
+    return sendJson(res, 200, {
+      available: true, inAmount: q.data.inAmount, outAmount: q.data.outAmount,
+      priceImpactPct: q.data.priceImpactPct, routePlan: (q.data.routePlan || []).length,
+    });
+  }
+
+  if (p === '/api/history' && req.method === 'GET') {
+    return sendJson(res, 200, { history: state.history, recorded: MODE === 'demo' });
+  }
+
+  if (p === '/api/watch' && req.method === 'GET') {
+    return sendJson(res, 200, { watch: state.watch, alerts: state.alerts, recorded: MODE === 'demo' });
+  }
+
+  if (p === '/api/watch' && req.method === 'POST') {
+    const body = await readBody(req);
+    const address = String(body.address || '').trim();
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    if (state.watch.some((w) => w.address === address)) {
+      return sendJson(res, 200, { ok: true, already: true });
+    }
+    try {
+      const check = await runCheck(address);
+      if (!check) return sendJson(res, 200, { ok: false, error: 'Token tidak ditemukan — tidak bisa dipantau.' });
+      state.watch.unshift({
+        address, name: check.token.name, symbol: check.token.symbol,
+        verdict: check.verdict, score: check.score, signals: check.signals,
+        lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
+        recorded: !!check.recorded,
+      });
+      recordHistory(check);
+      saveState();
+      return sendJson(res, 200, { ok: true });
+    } catch {
+      return sendJson(res, 502, { error: 'Gagal menambah pantauan — sumber data tidak menjawab.' });
+    }
+  }
+
+  if (p === '/api/watch' && req.method === 'DELETE') {
+    const address = (url.searchParams.get('address') || '').trim();
+    state.watch = state.watch.filter((w) => w.address !== address);
+    saveState();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/check-now' && req.method === 'POST') {
+    const results = await recheckWatchlist();
+    return sendJson(res, 200, { ok: true, results, checkedAtLabel: nowLabel(), recorded: MODE === 'demo' });
+  }
+
+  if (p === '/api/alerts/read' && req.method === 'POST') {
+    const body = await readBody(req);
+    const alert = state.alerts.find((a) => a.id === body.id);
+    if (alert) alert.read = true;
+    saveState();
+    return sendJson(res, 200, { ok: true });
+  }
+
+  if (p === '/api/explain' && req.method === 'GET') {
+    const address = (url.searchParams.get('address') || '').trim();
+    const entry = state.history.find((h) => h.address === address);
+    if (!entry) return sendJson(res, 404, { error: 'Belum ada pemeriksaan untuk token ini.' });
+    const check = MODE === 'demo' ? demoCheckFor(address) : null;
+    const signals = check ? check.signals : entry.signals;
+    const verdict = check ? check.verdict : entry.verdict;
+    const name = entry.name;
+    const lines = buildSimpleExplanation({ name, verdict, signals });
+    return sendJson(res, 200, { lines, recorded: MODE === 'demo' });
+  }
+
+  res.writeHead(404, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({ error: 'not found' }));
+});
+
+// Pantauan otomatis tiap 15 menit — hanya mode live; berhenti bila aplikasi mati.
+if (MODE === 'live') {
+  setInterval(() => {
+    recheckWatchlist().catch(() => {});
+  }, 15 * 60 * 1000).unref();
+}
+
+server.listen(PORT, () => {
+  console.log(`Agen Riset Token jalan di http://localhost:${PORT} (mode: ${MODE})`);
+});

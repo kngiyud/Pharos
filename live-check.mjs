@@ -1,0 +1,194 @@
+// Parsing respons live CoinGecko + Solana RPC + RugCheck menjadi sinyal verdict.
+// Bentuk data di sini TERVERIFIKASI dari respons asli (helper konektor CoinGecko,
+// 6 Des 2026, token BONK) — lihat EVAL di README.md.
+// Modul ini tidak memanggil jaringan: server.mjs yang mengambil data, modul ini
+// yang menafsirkannya, supaya penafsirannya bisa diuji dengan fixture.
+import { computeVerdict, buildConclusion, buildMoneyFraming } from './verdict.mjs';
+
+const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+
+export function mapAuthority(v) {
+  if (v === null || v === undefined || v === '') return 'unknown';
+  if (v === 'no' || v === false) return 'revoked';
+  if (typeof v === 'string') return 'active';
+  return 'unknown';
+}
+
+export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug }, atLabel) {
+  const ia = info?.data?.attributes || null;
+  const ta = tokenData?.data?.attributes || null;
+  const evidence = [];
+  const failed = [];
+  const at = atLabel || '';
+
+  const ev = (label, value, source, url, status = 'ok') => evidence.push({ label, value, source, url, status, time: at });
+
+  // --- likuiditas + umur pool ---
+  let liquidityUsd = null;
+  let poolAgeDays = null;
+  let poolAddress = null;
+  let poolDex = null;
+  if (pool && pool.attributes) {
+    poolAddress = (pool.id || '').replace(/^solana_/, '');
+    poolDex = pool.relationships?.dex?.data?.id || null;
+    const reserve = Number(pool.attributes.reserve_in_usd);
+    if (Number.isFinite(reserve) && reserve > 0) liquidityUsd = reserve;
+    const created = pool.attributes.pool_created_at;
+    if (created) {
+      poolAgeDays = Math.max(0, Math.floor((Date.now() - new Date(created).getTime()) / 86400000));
+    }
+  }
+  if (liquidityUsd === null && ta && Number.isFinite(Number(ta.total_reserve_in_usd))) {
+    liquidityUsd = Number(ta.total_reserve_in_usd);
+  }
+  if (liquidityUsd !== null) {
+    ev('Likuiditas pool', fmtUSD(liquidityUsd), 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  } else {
+    failed.push('liquidity');
+    ev('Likuiditas pool', 'Gagal diambil', 'CoinGecko — pool Solana', '', 'failed');
+  }
+  if (poolAgeDays !== null) {
+    ev('Umur pool', `${poolAgeDays} hari`, 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '');
+  }
+
+  // --- holder ---
+  let top10Pct = null;
+  let holderCount = null;
+  let creatorPct = null;
+  if (ia?.holders?.distribution_percentage?.top_10 !== undefined) {
+    top10Pct = Number(ia.holders.distribution_percentage.top_10);
+    holderCount = Number(ia.holders.count) || null;
+  }
+  if (topHolders) {
+    const holders = Array.isArray(topHolders) ? topHolders : (topHolders?.attributes?.holders || []);
+    if (Array.isArray(holders) && holders.length > 0) {
+      const sum = holders.slice(0, 10).reduce((acc, h) => acc + (Number(h.percentage) || 0), 0);
+      if (sum > 0) top10Pct = sum;
+    }
+  }
+  if (ia?.developer_holding_percentage !== undefined && ia.developer_holding_percentage !== null) {
+    creatorPct = Number(ia.developer_holding_percentage);
+  }
+  if (top10Pct !== null) {
+    ev('10 holder terbesar', fmtPct(top10Pct), 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  } else {
+    failed.push('holders');
+    ev('10 holder terbesar', 'Gagal diambil', 'CoinGecko — top holders', '', 'failed');
+  }
+  if (holderCount !== null) ev('Jumlah holder', holderCount.toLocaleString('id-ID'), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  if (creatorPct !== null) ev('Bagian creator', fmtPct(creatorPct), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+
+  // --- otoritas: RPC otoritatif, CoinGecko pembanding ---
+  let mintAuthority = 'unknown';
+  let freezeAuthority = 'unknown';
+  let rpcAuthority = null;
+  if (rpc?.data?.parsed?.info) {
+    const inf = rpc.data.parsed.info;
+    rpcAuthority = {
+      mint: inf.mintAuthority === null || inf.mintAuthority === undefined ? 'revoked' : 'active',
+      freeze: inf.freezeAuthority === null || inf.freezeAuthority === undefined ? 'revoked' : 'active',
+    };
+    mintAuthority = rpcAuthority.mint;
+    freezeAuthority = rpcAuthority.freeze;
+  }
+  const cgMint = mapAuthority(ia?.mint_authority);
+  const cgFreeze = mapAuthority(ia?.freeze_authority);
+  let conflict = null;
+  if (rpcAuthority) {
+    if (cgMint !== 'unknown' && cgMint !== rpcAuthority.mint) {
+      conflict = { field: 'mintAuthority', coingecko: cgMint, rpc: rpcAuthority.mint, used: 'rpc' };
+    } else if (cgFreeze !== 'unknown' && cgFreeze !== rpcAuthority.freeze) {
+      conflict = { field: 'freezeAuthority', coingecko: cgFreeze, rpc: rpcAuthority.freeze, used: 'rpc' };
+    }
+  } else {
+    if (cgMint !== 'unknown') mintAuthority = cgMint;
+    if (cgFreeze !== 'unknown') freezeAuthority = cgFreeze;
+  }
+  if (mintAuthority === 'unknown' && freezeAuthority === 'unknown' && cgMint === 'unknown' && cgFreeze === 'unknown') {
+    failed.push('authority');
+  }
+  ev('Otoritas mint', mintAuthority === 'active' ? 'Masih aktif' : mintAuthority === 'revoked' ? 'Dicabut' : 'Tidak diketahui',
+    rpcAuthority ? 'Solana RPC — getAccountInfo' : 'CoinGecko — token info', `https://solscan.io/token/${mint}`,
+    mintAuthority === 'unknown' ? 'failed' : 'ok');
+  ev('Otoritas freeze', freezeAuthority === 'active' ? 'Masih aktif' : freezeAuthority === 'revoked' ? 'Dicabut' : 'Tidak diketahui',
+    rpcAuthority ? 'Solana RPC — getAccountInfo' : 'CoinGecko — token info', `https://solscan.io/token/${mint}`,
+    freezeAuthority === 'unknown' ? 'failed' : 'ok');
+  const extensions = rpc?.data?.parsed?.info?.extensions;
+  if (Array.isArray(extensions) && extensions.length > 0) {
+    ev('Ekstensi Token-2022', extensions.map((e) => e.extension).join(', '), 'Solana RPC — getAccountInfo', `https://solscan.io/token/${mint}`);
+  }
+
+  // --- harga ---
+  let priceChange24h = null;
+  let priceUsd = null;
+  if (price?.data?.attributes?.h24_price_change_percentage) {
+    const v = price.data.attributes.h24_price_change_percentage[mint];
+    if (v !== undefined && v !== null) priceChange24h = Number(v);
+  }
+  if (priceChange24h === null && pool?.attributes?.price_change_percentage?.h24 !== undefined) {
+    priceChange24h = Number(pool.attributes.price_change_percentage.h24);
+  }
+  if (price?.data?.attributes?.token_prices) {
+    const v = price.data.attributes.token_prices[mint];
+    if (v !== undefined) priceUsd = Number(v);
+  }
+  if (priceUsd === null && ta?.price_usd) priceUsd = Number(ta.price_usd);
+  if (priceChange24h !== null) {
+    ev('Harga 24 jam', fmtPct(priceChange24h), 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  } else {
+    failed.push('price');
+    ev('Harga 24 jam', 'Gagal diambil', 'CoinGecko — simple price', '', 'failed');
+  }
+
+  // --- honeypot + RugCheck (suplemen) ---
+  const honeypot = ia?.is_honeypot === 'yes' ? 'yes' : ia?.is_honeypot === 'no' ? 'no' : 'unknown';
+  if (honeypot === 'unknown') {
+    ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''), 'failed');
+  } else {
+    ev('Honeypot', honeypot === 'yes' ? 'Ya' : 'Tidak', 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  }
+  if (rug?.score !== undefined) {
+    ev('Skor RugCheck', `${rug.score} (normalisasi ${rug.score_normalised ?? '?'})`, 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+    const lpPct = rug.markets?.[0]?.lp?.lpLockedPct;
+    if (lpPct !== undefined && lpPct !== null) {
+      ev('LP terkunci (RugCheck)', fmtPct(Number(lpPct)), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+    }
+    if (Array.isArray(rug.risks) && rug.risks.length > 0) {
+      ev('Risiko RugCheck', rug.risks.map((r) => r.name).join('; '), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+    }
+  } else {
+    ev('Skor RugCheck', '—', 'RugCheck — suplemen (gagal dijangkau)', '', 'failed');
+  }
+
+  const signals = {
+    liquidityUsd, top10Pct, mintAuthority, freezeAuthority,
+    priceChange24h, poolAgeDays, holderCount,
+    gtVerified: ia?.gt_verified ?? null, honeypot, creatorPct, failed,
+  };
+  const { verdict, score, breakdown, capped } = computeVerdict(signals);
+  const name = ia?.name || 'Token';
+  const symbol = ia?.symbol || '';
+  const unknownLines = [];
+  if (honeypot === 'unknown') unknownLines.push('Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia sebagai bukti.');
+  if (!rug || rug.score === undefined) unknownLines.push('Skor RugCheck: suplemen tidak menjawab saat pemeriksaan ini.');
+  if (creatorPct === null) unknownLines.push('Riwayat creator: tidak tersedia dari sumber yang dipakai agen.');
+  if (failed.length > 0) unknownLines.push(`Cek yang gagal: ${failed.join(', ')} — angka yang hilang tidak dikarang, dan verdict tidak mengada-ada dari data yang tidak ada.`);
+
+  return {
+    recorded: false,
+    token: {
+      address: mint, name, symbol, decimals: ia?.decimals ?? null,
+      gtVerified: ia?.gt_verified ?? null, gtScore: ia?.gt_score ?? null,
+      poolAddress, dex: poolDex,
+    },
+    signals, verdict, score, breakdown, capped,
+    conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
+    moneyFraming: buildMoneyFraming(priceChange24h),
+    unknownLines, conflict, evidence,
+    pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
+    price: { usd: priceUsd, change24h: priceChange24h },
+    fetchedAt: new Date().toISOString(),
+    fetchedAtLabel: at,
+  };
+}

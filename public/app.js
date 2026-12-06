@@ -1,0 +1,499 @@
+/* Agen Riset Token — frontend. Nol request eksternal: hanya memanggil /api/* server sendiri. */
+'use strict';
+const $ = (s, r) => (r || document).querySelector(s);
+const view = $('#view');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtUSD = (n) => n === null || n === undefined ? '—' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
+const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+const shortAddr = (a) => a && a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '');
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const VERDICT_LABEL = { LOW: 'RISIKO RENDAH', WATCH: 'WASPADA', HIGH: 'RISIKO TINGGI', UNKNOWN: 'TAK DIKETAHUI' };
+const AUTHORITY_LABEL = { active: 'Masih aktif', revoked: 'Dicabut', unknown: 'Tidak diketahui' };
+
+const state = {
+  status: null, currentCheck: null, lastQuery: '',
+  candidates: [], selected: null, compare: null, explain: null,
+  watch: [], alerts: [], history: [],
+};
+let workingAbort = null;
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
+  return data;
+}
+
+function toast(msg) {
+  const root = $('#toastRoot');
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  root.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+function modeTag(recorded) {
+  return recorded ? '<span class="tag-recorded">Recorded</span>' : '<span class="tag-live">Live</span>';
+}
+
+function verdictBadge(v) {
+  return '<span class="badge ' + v + '">' + VERDICT_LABEL[v] + '</span>';
+}
+
+function statRows(check) {
+  const s = check.signals;
+  const link = (url) => url ? '<a class="src" href="' + esc(url) + '" target="_blank" rel="noopener">Lihat sumber ↗</a>' : '';
+  const evUrl = (label) => {
+    const row = (check.evidence || []).find((e) => e.label === label);
+    return row ? row.url : '';
+  };
+  const mintWarn = s.mintAuthority === 'active';
+  return '<div class="rows">'
+    + '<div class="row"><span class="rl">Likuiditas USD</span><span class="rv">' + fmtUSD(s.liquidityUsd) + link(evUrl('Likuiditas pool')) + '</span></div>'
+    + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtPct(s.top10Pct) + link(evUrl('10 holder terbesar')) + '</span></div>'
+    + '<div class="row"><span class="rl">Otoritas mint</span><span class="rv">' + (mintWarn ? '<span class="warn">' + AUTHORITY_LABEL[s.mintAuthority] + '</span>' : AUTHORITY_LABEL[s.mintAuthority]) + link(evUrl('Otoritas mint')) + '</span></div>'
+    + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(s.priceChange24h) + link(evUrl('Harga 24 jam')) + '</span></div>'
+    + '</div>';
+}
+
+function unknownBlock(check) {
+  if (!check.unknownLines || !check.unknownLines.length) return '';
+  return '<div class="unknown"><b>Yang tidak bisa diperiksa:</b><ul>'
+    + check.unknownLines.map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></div>';
+}
+
+function conflictBlock(check) {
+  if (!check.conflict) return '';
+  const c = check.conflict;
+  const field = c.field === 'mintAuthority' ? 'otoritas mint' : 'otoritas freeze';
+  return '<div class="conflict"><b>Sumber tidak sepakat soal ' + field + '.</b><br>'
+    + 'CoinGecko: ' + esc(c.coingecko) + ' · Solana RPC: ' + esc(c.rpc)
+    + '. Agen memakai RPC sebagai otoritas. Periksa ulang sebelum memutuskan.</div>';
+}
+
+function memoHTML(check) {
+  const t = check.token;
+  return '<div class="glass-hero"><div class="glass-hero__refract"></div><div class="glass-hero__tint"></div><div class="glass-hero__specular"></div>'
+    + '<div class="glass-hero__content">'
+    + verdictBadge(check.verdict) + modeTag(check.recorded)
+    + '<h2 style="margin-top:8px">' + esc(t.name) + ' <span class="muted">(' + esc(t.symbol) + ')</span></h2>'
+    + '<div class="addr">' + esc(t.address) + '</div>'
+    + '<div class="sub2 small">Pool ' + esc(t.dex || 'Solana') + ' · diperiksa ' + esc(check.fetchedAtLabel) + '</div>'
+    + statRows(check)
+    + '<p style="margin-top:12px;font-size:14px;line-height:1.6">' + esc(check.conclusion) + '</p>'
+    + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
+    + unknownBlock(check)
+    + '</div></div>'
+    + conflictBlock(check)
+    + '<p class="attr">Verdict dihitung agen dari data di atas, bukan dari CoinGecko.<br>Data by CoinGecko API · Skor ' + check.score + ' dari rules yang dipublikasikan di README.</p>';
+}
+
+function memoActions(check) {
+  const a = check.token.address;
+  return '<div class="grid2">'
+    + '<a class="pill" href="#/jelaskan">Jelaskan sederhana</a>'
+    + '<a class="pill" href="#/bukti">Lihat bukti</a>'
+    + '<a class="pill" href="#/bandingkan">Bandingkan</a>'
+    + '<button class="pill" id="btnWatch">+ Pantau token ini</button>'
+    + '</div>'
+    + '<button class="grad-btn" id="btnRecheck">Periksa ulang</button>'
+    + '<a class="ghost-btn" href="https://solscan.io/token/' + esc(a) + '" target="_blank" rel="noopener">Buka di Solscan ↗</a>';
+}
+
+function extractAddress(input) {
+  const m = String(input).match(/[1-9A-HJ-NP-Za-km-z]{32,44}/g);
+  if (!m) return null;
+  // Ambil kandidat terpanjang yang lolos base58 penuh.
+  for (const c of m.sort((x, y) => y.length - x.length)) if (BASE58.test(c)) return c;
+  return null;
+}
+
+async function submitQuery(q) {
+  q = (q || '').trim();
+  if (!q) return;
+  state.lastQuery = q;
+  const addr = extractAddress(q);
+  if (addr) {
+    goWorking(addr);
+    return;
+  }
+  // Nama/ticker: daftar calon dulu, jangan pernah ditebak otomatis.
+  view.innerHTML = '<p class="lead" style="margin-top:14px"><span class="spin"></span> Mencari calon token untuk “' + esc(q) + '”…</p>';
+  try {
+    const data = await api('/api/candidates?q=' + encodeURIComponent(q));
+    state.candidates = data.candidates || [];
+    location.hash = '#/calon';
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Pencarian gagal: ' + esc(e.message) + '</div><a class="ghost-btn" href="#/">Kembali</a>';
+  }
+}
+
+const STEPS = [
+  { label: 'Cari pool & harga', sum: 'Likuiditas, umur pool, dan harga 24 jam dari CoinGecko.' },
+  { label: 'Periksa otoritas mint & freeze', sum: 'Solana RPC getAccountInfo — otoritatif untuk otoritas.' },
+  { label: 'Hitung holder terbesar', sum: 'Distribusi 10 holder terbesar + jumlah holder.' },
+  { label: 'Periksa suplemen', sum: 'RugCheck (best-effort) + status honeypot dari CoinGecko.' },
+  { label: 'Hitung verdict', sum: 'Rules deterministik + bobot yang dipublikasikan.' },
+];
+
+function workingHTML(stepIdx, check) {
+  let h = '<h1>Memeriksa token…</h1><p class="lead">Lima langkah. Setiap langkah membawa ringkasan + link datanya.</p><div class="card">';
+  STEPS.forEach((s, i) => {
+    const cls = check ? 'done' : (i < stepIdx ? 'done' : i === stepIdx ? 'doing' : '');
+    const icon = check || i < stepIdx ? '✓' : i === stepIdx ? '<span class="spin"></span>' : (i + 1);
+    let sum = '';
+    if (check) {
+      const ev = check.evidence || [];
+      const map = [0, 2, 1, 6, 4];
+      const row = ev[map[i]];
+      sum = row ? '<div class="sum">' + esc(row.value) + ' — ' + esc(row.source) + (row.url ? ' · <a href="' + esc(row.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '') + '</div>' : '<div class="sum">' + esc(s.sum) + '</div>';
+    }
+    h += '<div class="step ' + cls + '"><span class="ic">' + icon + '</span><div><b>' + esc(s.label) + '</b><div class="sum">' + (sum || esc(s.sum)) + '</div></div></div>';
+  });
+  h += '</div><button class="ghost-btn" id="btnCancelWork">Batalkan</button>';
+  return h;
+}
+
+async function goWorking(address) {
+  location.hash = '#/bekerja';
+  workingAbort = new AbortController();
+  let stepIdx = 0;
+  const timer = setInterval(() => {
+    if (stepIdx < 4) {
+      stepIdx++;
+      if (location.hash === '#/bekerja') view.innerHTML = workingHTML(stepIdx, null);
+    }
+  }, 700);
+  view.innerHTML = workingHTML(0, null);
+  $('#btnCancelWork').onclick = () => { workingAbort.abort(); clearInterval(timer); location.hash = '#/'; };
+  try {
+    const res = await fetch('/api/check?address=' + encodeURIComponent(address), { signal: workingAbort.signal });
+    const check = await res.json().catch(() => ({}));
+    clearInterval(timer);
+    if (!res.ok) throw new Error(check.error || ('HTTP ' + res.status));
+    if (check.noResults) {
+      state.currentCheck = null;
+      view.innerHTML = noResultsHTML(address, check.message);
+      return;
+    }
+    state.currentCheck = check;
+    view.innerHTML = workingHTML(5, check);
+    setTimeout(() => { location.hash = '#/memo'; }, 650);
+  } catch (e) {
+    clearInterval(timer);
+    if (e.name === 'AbortError') return;
+    view.innerHTML = '<div class="empty">Pemeriksaan gagal: ' + esc(e.message) + '<br>Coba lagi sebentar lagi.</div>'
+      + '<button class="grad-btn" id="btnRetry">Coba lagi</button><a class="ghost-btn" href="#/">Kembali</a>';
+    const b = $('#btnRetry');
+    if (b) b.onclick = () => goWorking(address);
+  }
+}
+
+function noResultsHTML(address, message) {
+  return '<h1>Tidak ada hasil</h1>'
+    + '<p class="lead">' + esc(message || 'Token tidak ditemukan di indeks CoinGecko.') + '</p>'
+    + '<div class="card"><h3>Yang bisa kamu coba</h3>'
+    + '<ul class="small muted" style="margin-left:16px;line-height:1.8">'
+    + '<li>Tempel alamat mint lengkap (32–44 karakter) dari Solscan atau halaman pool.</li>'
+    + '<li>Token bonding-curve yang belum lulus ke DEX tidak terindeks — tunggu sampai lulus.</li>'
+    + '<li>Periksa ejaan ticker/nama, lalu cari lagi lewat daftar calon.</li>'
+    + '</ul></div>'
+    + '<div class="addr" style="margin-top:10px">Alamat yang dicari: ' + esc(address) + '</div>'
+    + '<a class="grad-btn" href="#/">Cari token lain</a>';
+}
+
+// ---------- views ----------
+function renderHome() {
+  const last = state.currentCheck;
+  view.innerHTML = '<h1>Cek token sebelum percaya.</h1>'
+    + '<p class="lead">Tempel alamat mint, link pool, atau nama token. Agen memeriksa likuiditas, holder, otoritas mint, dan harga — lalu menulis memo berbahasa sederhana.</p>'
+    + (state.status && state.status.mode === 'demo'
+      ? '<div class="note" style="margin-top:12px">Mode demo: data contoh yang ditandai Recorded. Isi COINGECKO_API_KEY di .env untuk data live.</div>' : '')
+    + '<div class="bubble agent">Halo, Kang. Token apa yang mau diperiksa hari ini? Tempel alamatnya, atau tulis nama/tickernya — aku carikan calonnya dulu, tidak langsung menebak.</div>'
+    + '<form id="qForm" class="chat-input"><input type="text" id="qInput" placeholder="Alamat mint / link / nama token…" autocomplete="off"><button type="submit">Cek</button></form>'
+    + '<div><button class="pill-btn" data-chip="Bonk">Contoh: Bonk</button><button class="pill-btn" data-chip="Jupiter">Contoh: Jupiter</button><button class="pill-btn" data-chip="XYZ">Contoh: XYZ</button></div>'
+    + (last ? '<div class="card"><h3>Pemeriksaan terakhir</h3><p style="margin-top:6px">' + esc(last.token.name) + ' ' + verdictBadge(last.verdict) + modeTag(last.recorded) + '</p><a class="grad-btn" href="#/memo">Lihat memo</a></div>' : '')
+    + '<div class="card"><h3>Cara kerja agen</h3><ol class="small muted" style="margin-left:16px;line-height:1.9;margin-top:6px">'
+    + '<li>Alamat dulu — ticker tidak pernah ditebak otomatis.</li>'
+    + '<li>Verdict dari rules deterministik, bukan tebakan model.</li>'
+    + '<li>Setiap angka berlink ke sumbernya.</li>'
+    + '<li>Yang tidak bisa diperiksa ditulis jujur, bukan dikarang.</li>'
+    + '</ol></div>';
+  $('#qForm').onsubmit = (e) => { e.preventDefault(); submitQuery($('#qInput').value); };
+  view.querySelectorAll('[data-chip]').forEach((b) => { b.onclick = () => submitQuery(b.dataset.chip); });
+  const input = $('#qInput');
+  if (state.lastQuery) input.value = state.lastQuery;
+  input.focus();
+}
+
+function renderCandidates() {
+  const q = state.lastQuery;
+  const cands = state.candidates;
+  if (!cands.length) {
+    view.innerHTML = '<h1>Tidak ada calon yang meyakinkan</h1>'
+      + '<p class="lead">Untuk “' + esc(q) + '”, agen tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Agen tidak menebak — tempel alamat mint lengkapnya.</p>'
+      + '<div class="empty">Token bonding-curve yang belum lulus atau belum terindeks tidak muncul di pencarian ini.</div>'
+      + '<a class="grad-btn" href="#/">Kembali — tempel alamat mint</a>';
+    return;
+  }
+  view.innerHTML = '<h1>Calon untuk “' + esc(q) + '”</h1>'
+    + '<p class="lead">Pilih SATU token untuk diperiksa. Urutan: terverifikasi → likuiditas → umur pool → holder. Ketuk untuk melihat alamat lengkapnya sebelum diperiksa.</p>'
+    + cands.map((c, i) => '<button class="cand" data-i="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
+      + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
+      + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? 'Terverifikasi CoinGecko · ' : '')
+      + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + ' · ' : '')
+      + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder' : 'holder tidak diketahui') + '</span></span></button>').join('')
+    + '<a class="ghost-btn" href="#/">Bukan yang ini — cari lagi</a>';
+  view.querySelectorAll('.cand').forEach((b) => {
+    b.onclick = () => { state.selected = state.candidates[Number(b.dataset.i)]; location.hash = '#/konfirmasi'; };
+  });
+}
+
+function renderConfirm() {
+  const c = state.selected;
+  if (!c) { location.hash = '#/'; return; }
+  view.innerHTML = '<h1>Konfirmasi token ini?</h1>'
+    + '<p class="lead">Periksa alamat LENGKAP di bawah. Penelitian hanya jalan setelah kamu menekan “Ya, token ini”.</p>'
+    + '<div class="card"><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3>'
+    + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
+    + '<div style="margin-top:10px"><button class="pill-btn" id="btnCopy">Salin alamat</button>'
+    + '<a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
+    + '<a class="pill-btn" href="https://www.geckoterminal.com/solana/pools" target="_blank" rel="noopener">GeckoTerminal ↗</a></div>'
+    + '<p class="small muted" style="margin-top:10px">' + (c.gtVerified ? 'Terverifikasi CoinGecko. ' : '')
+    + (c.liquidityUsd ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + '. ' : '')
+    + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder.' : '') + '</p></div>'
+    + '<button class="grad-btn" id="btnYes">Ya, token ini</button>'
+    + '<button class="ghost-btn" id="btnNo">Bukan, cari lagi</button>';
+  $('#btnCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(c.address); toast('Alamat disalin.'); }
+    catch { toast('Salin manual: alamat sudah tampil lengkap.'); }
+  };
+  $('#btnYes').onclick = () => goWorking(c.address);
+  $('#btnNo').onclick = () => { location.hash = '#/calon'; };
+}
+
+function renderMemo() {
+  const check = state.currentCheck;
+  if (!check) { location.hash = '#/'; return; }
+  view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check);
+  $('#btnWatch').onclick = async () => {
+    try {
+      const r = await api('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address }) });
+      toast(r.already ? 'Token ini sudah ada di pantauan.' : 'Ditambahkan ke pantauan.');
+      location.hash = '#/pantau';
+    } catch (e) { toast('Gagal: ' + e.message); }
+  };
+  $('#btnRecheck').onclick = () => goWorking(check.token.address);
+}
+
+function renderEvidence() {
+  const check = state.currentCheck;
+  if (!check) { location.hash = '#/'; return; }
+  const rows = (check.evidence || []).map((e) => '<div class="ev-row"><span><b>' + esc(e.label) + '</b><br><span class="muted small">' + esc(e.source) + ' · ' + esc(e.time) + '</span></span><span class="rv">' + esc(e.value)
+    + (e.url ? '<a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '')
+    + (e.status === 'failed' ? '<span class="st-failed"><br>Tidak tersedia / gagal</span>' : '') + '</span></div>').join('');
+  const breakdown = (check.breakdown || []).map((b) => '<div class="kv"><span>' + esc(b.reason) + '</span><b>+' + b.points + '</b></div>').join('');
+  view.innerHTML = '<h1>Bukti</h1><p class="lead">Setiap angka di memo berasal dari baris di bawah. ' + esc(check.token.name) + ' ' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</p>'
+    + conflictBlock(check)
+    + '<div class="card"><h3>Ledger bukti</h3>' + rows + '</div>'
+    + '<div class="card"><h3>Cara verdict dihitung</h3><div style="margin-top:6px">' + (breakdown || '<p class="small muted">Tidak ada faktor risiko yang terpicu — skor 0.</p>') + '</div>'
+    + '<div class="kv"><span><b>Total skor</b></span><b>' + check.score + '</b></div>'
+    + '<p class="small muted" style="margin-top:8px">Batas: 0–19 RISIKO RENDAH, 20–54 WASPADA, 55+ RISIKO TINGGI. Bila ada cek inti yang gagal, verdict dibatasi di WASPADA. Bila semua cek inti gagal: TAK DIKETAHUI.' + (check.capped ? ' Verdict pemeriksaan ini dibatasi karena ada cek yang gagal.' : '') + '</p></div>'
+    + '<div class="card" id="quoteCard"><h3>Simulasi jual</h3><p class="small muted">Meminta kuote Jupiter (hanya kuote, tanpa eksekusi)…</p></div>'
+    + '<a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
+  // Kuote Jupiter: best-effort, kegagalan dinyatakan jujur.
+  api('/api/quote?inputMint=' + encodeURIComponent(check.token.address) + '&amount=100000000')
+    .then((q) => {
+      const el = $('#quoteCard');
+      if (!el) return;
+      if (q.available) {
+        el.innerHTML = '<h3>Simulasi jual</h3><p class="small" style="margin-top:6px">Menjual token senilai contoh akan menerima <b>' + esc(q.outAmount) + ' lamport SOL</b> (dampak harga ' + esc(q.priceImpactPct) + '%, ' + esc(q.routePlan) + ' rute). Ini hanya kuote — tidak ada eksekusi.</p>';
+      } else {
+        el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || 'Tidak tersedia.') + '</p>';
+      }
+    })
+    .catch(() => {
+      const el = $('#quoteCard');
+      if (el) el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">Tidak tersedia saat ini.</p>';
+    });
+}
+
+async function renderExplain() {
+  const check = state.currentCheck;
+  if (!check) { location.hash = '#/'; return; }
+  view.innerHTML = '<h1>Jelaskan sederhana</h1><p class="lead">Versi sederhana dari memo ' + esc(check.token.name) + '.</p><p class="small muted"><span class="spin"></span> Menulis ulang…</p>';
+  try {
+    const data = await api('/api/explain?address=' + encodeURIComponent(check.token.address));
+    view.innerHTML = '<h1>Jelaskan sederhana</h1><p class="lead">Versi sederhana dari memo ' + esc(check.token.name) + ' ' + verdictBadge(check.verdict) + modeTag(data.recorded) + '</p>'
+      + data.lines.map((l) => '<div class="card"><h3>' + esc(l.title) + '</h3><p style="margin-top:6px;font-size:14px;line-height:1.65">' + esc(l.body) + '</p></div>').join('')
+      + '<a class="grad-btn" href="#/memo">Kembali ke memo lengkap</a>';
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Gagal memuat penjelasan: ' + esc(e.message) + '</div><a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
+  }
+}
+
+async function renderCompare() {
+  const check = state.currentCheck;
+  if (!check) { location.hash = '#/'; return; }
+  const addr = check.token.address;
+  view.innerHTML = '<h1>Bandingkan sejenis</h1><p class="lead">Empat metrik yang sama, urutan yang sama. ' + esc(check.token.name) + ' dibandingkan dengan token sejenis.</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> Mencari pembanding…</p>';
+  try {
+    const data = await api('/api/compare?address=' + encodeURIComponent(addr));
+    const items = [ { address: addr, name: check.token.name, symbol: check.token.symbol, liquidityUsd: check.signals.liquidityUsd, top10Pct: check.signals.top10Pct, mintAuthority: check.signals.mintAuthority, priceChange24h: check.signals.priceChange24h, verdict: check.verdict, score: check.score, recorded: check.recorded, self: true }, ...(data.items || []) ];
+    view.innerHTML = '<h1>Bandingkan sejenis</h1><p class="lead">Empat metrik yang sama, urutan yang sama.' + (data.note ? ' ' + esc(data.note) : '') + '</p>'
+      + items.map((it) => '<div class="card" ' + (it.self ? 'style="border-color:rgba(74,222,128,.5)"' : '') + '><h3>' + esc(it.name) + ' (' + esc(it.symbol) + ')' + (it.self ? ' <span class="tag-live">Token ini</span>' : '') + ' ' + verdictBadge(it.verdict) + modeTag(it.recorded) + '</h3>'
+        + '<div class="addr">' + esc(it.address) + '</div>'
+        + '<div class="rows">'
+        + '<div class="row"><span class="rl">Likuiditas USD</span><span class="rv">' + fmtUSD(it.liquidityUsd) + '</span></div>'
+        + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtPct(it.top10Pct) + '</span></div>'
+        + '<div class="row"><span class="rl">Otoritas mint</span><span class="rv">' + AUTHORITY_LABEL[it.mintAuthority] + '</span></div>'
+        + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(it.priceChange24h) + '</span></div>'
+        + '</div><button class="ghost-btn btn-open" data-addr="' + esc(it.address) + '">Periksa token ini</button></div>').join('')
+      + '<a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Perbandingan gagal: ' + esc(e.message) + '</div><a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
+  }
+}
+
+async function renderHistory() {
+  view.innerHTML = '<h1>Riwayat pemeriksaan</h1><p class="lead">Setiap pemeriksaan dicatat di perangkat ini, beserta apa yang berubah sejak pemeriksaan sebelumnya.</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> Memuat…</p>';
+  try {
+    const data = await api('/api/history');
+    const hist = data.history || [];
+    if (!hist.length) {
+      view.innerHTML = '<h1>Riwayat pemeriksaan</h1><div class="empty">Belum ada pemeriksaan.<br>Periksa satu token dulu, riwayatnya muncul di sini.</div><a class="grad-btn" href="#/">Periksa token</a>';
+      return;
+    }
+    view.innerHTML = '<h1>Riwayat pemeriksaan</h1><p class="lead">' + hist.length + ' pemeriksaan.</p>'
+      + hist.map((h) => '<div class="card"><h3>' + esc(h.name) + ' (' + esc(h.symbol) + ') ' + verdictBadge(h.verdict) + modeTag(h.recorded) + '</h3>'
+        + '<div class="addr">' + esc(h.address) + '</div>'
+        + '<p class="small muted" style="margin-top:6px">Diperiksa ' + esc(h.checkedAtLabel) + ' · skor ' + h.score + '</p>'
+        + (h.changes && h.changes.length ? '<div style="margin-top:8px"><b class="small">Apa yang berubah:</b>' + h.changes.map((c) => '<div class="kv"><span>' + esc(c.label) + '</span><span class="' + (c.direction === 'buruk' ? 'diff-buruk' : 'diff-baik') + '">' + esc(c.before) + ' → ' + esc(c.after) + '</span></div>').join('') + '</div>' : '<p class="small muted" style="margin-top:8px">Tidak ada perubahan sejak pemeriksaan sebelumnya.</p>')
+        + '<button class="ghost-btn btn-open" data-addr="' + esc(h.address) + '">Periksa lagi</button></div>').join('');
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Gagal memuat riwayat: ' + esc(e.message) + '</div>';
+  }
+}
+
+async function renderWatch() {
+  view.innerHTML = '<h1>Pantauan</h1><p class="lead">Token yang dipantau diperiksa ulang tiap 15 menit selama aplikasi jalan. Peringatan masuk ke log, tanpa duplikat.</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> Memuat…</p>';
+  try {
+    const data = await api('/api/watch');
+    state.watch = data.watch || [];
+    state.alerts = data.alerts || [];
+    updateAlertBadge();
+    if (!state.watch.length) {
+      view.innerHTML = '<h1>Pantauan</h1><div class="empty"><b>Belum ada token yang dipantau.</b><br>Periksa satu token, lalu tekan “+ Pantau token ini”.<br><br>Pemantauan berhenti bila aplikasi dimatikan — tidak ada server yang selalu jalan.</div><a class="grad-btn" href="#/">Periksa token</a>';
+      return;
+    }
+    view.innerHTML = '<h1>Pantauan</h1><p class="lead">' + state.watch.length + ' token dipantau.' + (data.recorded ? ' (Recorded)' : '') + '</p>'
+      + '<button class="grad-btn" id="btnCheckNow">Periksa semua sekarang</button>'
+      + state.watch.map((w) => '<div class="card"><h3>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
+        + '<div class="addr">' + esc(w.address) + '</div>'
+        + '<p class="small muted" style="margin-top:6px">Terakhir diperiksa ' + esc(w.lastCheckedAtLabel) + ' · skor ' + w.score
+        + ' · likuiditas ' + fmtUSD(w.signals.liquidityUsd) + ' · 10 holder ' + fmtPct(w.signals.top10Pct) + '</p>'
+        + '<div class="grid2"><button class="pill btn-open" data-addr="' + esc(w.address) + '">Periksa</button><button class="pill btn-del" data-addr="' + esc(w.address) + '" style="color:var(--danger)">Berhenti pantau</button></div></div>').join('')
+      + '<a class="ghost-btn" href="#/peringatan">Lihat log peringatan</a>';
+    $('#btnCheckNow').onclick = async () => {
+      toast('Memeriksa ulang semua pantauan…');
+      try {
+        const r = await api('/api/check-now', { method: 'POST' });
+        const n = (r.results || []).filter((x) => x.ok).length;
+        const alerts = (r.results || []).reduce((a, x) => a + (x.newAlerts || 0), 0);
+        toast(alerts > 0 ? alerts + ' peringatan baru.' : 'Selesai — ' + n + ' token diperiksa, tidak ada perubahan besar.');
+        renderWatch();
+      } catch (e) { toast('Gagal: ' + e.message); }
+    };
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+    view.querySelectorAll('.btn-del').forEach((b) => {
+      b.onclick = async () => {
+        await api('/api/watch?address=' + encodeURIComponent(b.dataset.addr), { method: 'DELETE' });
+        toast('Pantauan dihentikan.');
+        renderWatch();
+      };
+    });
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Gagal memuat pantauan: ' + esc(e.message) + '</div>';
+  }
+}
+
+async function renderAlerts() {
+  view.innerHTML = '<h1>Log peringatan</h1><p class="lead">Setiap peringatan membawa apa yang berubah, angka sebelum/sesudah, link sumber, dan waktu.</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> Memuat…</p>';
+  try {
+    const data = await api('/api/watch');
+    state.alerts = data.alerts || [];
+    updateAlertBadge();
+    if (!state.alerts.length) {
+      view.innerHTML = '<h1>Log peringatan</h1><div class="empty"><b>Belum ada peringatan.</b><br>Peringatan muncul bila verdict memburuk, likuiditas turun lebih dari separuh, holder besar/creator menjual, atau otoritas berubah.</div><a class="grad-btn" href="#/pantau">Ke pantauan</a>';
+      return;
+    }
+    view.innerHTML = '<h1>Log peringatan</h1><p class="lead">' + state.alerts.length + ' peringatan.</p>'
+      + state.alerts.map((a) => '<button class="alert' + (a.read ? '' : ' unread') + '" data-id="' + esc(a.id) + '"><b>' + esc(a.title) + '</b> — ' + esc(a.name)
+        + modeTag(a.recorded) + '<div class="small" style="margin-top:4px">' + esc(a.detail) + '</div>'
+        + '<div class="delta">' + esc(a.before) + ' → <b>' + esc(a.after) + '</b></div>'
+        + '<div class="when">' + esc(a.atLabel) + ' · ' + esc(a.source) + (a.url ? ' · <a href="' + esc(a.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">sumber ↗</a>' : '') + '</div></button>').join('')
+      + '<a class="ghost-btn" href="#/pantau">Ke pantauan</a>';
+    view.querySelectorAll('.alert').forEach((b) => {
+      b.onclick = async () => {
+        await api('/api/alerts/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.id }) });
+        b.classList.remove('unread');
+        updateAlertBadge();
+      };
+    });
+  } catch (e) {
+    view.innerHTML = '<div class="empty">Gagal memuat peringatan: ' + esc(e.message) + '</div>';
+  }
+}
+
+function updateAlertBadge() {
+  const badge = $('#alertBadge');
+  const n = (state.alerts || []).filter((a) => !a.read).length;
+  badge.hidden = n === 0;
+  badge.textContent = n;
+}
+
+function route() {
+  const h = location.hash || '#/';
+  document.querySelectorAll('[data-nav]').forEach((a) => {
+    const key = a.dataset.nav;
+    a.classList.toggle('on', (key === 'home' && (h === '#/' || h === '#/calon' || h === '#/konfirmasi' || h === '#/bekerja' || h === '#/memo' || h === '#/bukti' || h === '#/jelaskan' || h === '#/bandingkan'))
+      || (key === 'pantau' && h === '#/pantau')
+      || (key === 'riwayat' && h === '#/riwayat')
+      || (key === 'peringatan' && h === '#/peringatan'));
+  });
+  window.scrollTo(0, 0);
+  if (h === '#/') renderHome();
+  else if (h === '#/calon') renderCandidates();
+  else if (h === '#/konfirmasi') renderConfirm();
+  else if (h === '#/memo') renderMemo();
+  else if (h === '#/bukti') renderEvidence();
+  else if (h === '#/jelaskan') renderExplain();
+  else if (h === '#/bandingkan') renderCompare();
+  else if (h === '#/riwayat') renderHistory();
+  else if (h === '#/pantau') renderWatch();
+  else if (h === '#/peringatan') renderAlerts();
+  else if (h === '#/bekerja') { /* dirender oleh goWorking */ }
+  else renderHome();
+}
+
+async function init() {
+  try {
+    state.status = await api('/api/status');
+    const badge = $('#modeBadge');
+    badge.textContent = state.status.mode === 'demo' ? 'Mode demo' : 'Mode live';
+    badge.classList.add(state.status.mode);
+  } catch {
+    $('#modeBadge').textContent = 'Offline';
+  }
+  try {
+    const data = await api('/api/watch');
+    state.alerts = data.alerts || [];
+    updateAlertBadge();
+  } catch { /* abaikan */ }
+  window.addEventListener('hashchange', route);
+  route();
+}
+init();
