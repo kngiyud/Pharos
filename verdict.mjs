@@ -33,6 +33,8 @@ export const BANDS = { lowMax: 19, watchMax: 54 }; // 0-19 RENDAH, 20-54 WASPADA
 const fmtUSD = (n) =>
   '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+// Pangsa statis (bukan perubahan): tanpa tanda '+'.
+const fmtShare = (n) => Number(n).toFixed(1).replace('.', ',') + '%';
 const fmtRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
 
 /**
@@ -47,6 +49,7 @@ const fmtRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
  * }
  */
 export function computeVerdict(s) {
+  if (!s || typeof s !== 'object') s = {};
   const breakdown = [];
   let score = 0;
   const add = (points, reason) => {
@@ -68,9 +71,9 @@ export function computeVerdict(s) {
     else if (s.liquidityUsd < 500000) add(WEIGHTS.liquidityLt500k, `Likuiditas sedang (${fmtUSD(s.liquidityUsd)})`);
   }
   if (typeof s.top10Pct === 'number') {
-    if (s.top10Pct > 50) add(WEIGHTS.top10Gt50, `10 holder terbesar memegang ${fmtPct(s.top10Pct)}`);
-    else if (s.top10Pct > 35) add(WEIGHTS.top10Gt35, `10 holder terbesar memegang ${fmtPct(s.top10Pct)}`);
-    else if (s.top10Pct > 25) add(WEIGHTS.top10Gt25, `10 holder terbesar memegang ${fmtPct(s.top10Pct)}`);
+    if (s.top10Pct > 50) add(WEIGHTS.top10Gt50, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
+    else if (s.top10Pct > 35) add(WEIGHTS.top10Gt35, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
+    else if (s.top10Pct > 25) add(WEIGHTS.top10Gt25, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
   }
   if (typeof s.poolAgeDays === 'number') {
     if (s.poolAgeDays < 1) add(WEIGHTS.poolAgeLt1d, 'Pool berumur kurang dari 1 hari');
@@ -80,17 +83,30 @@ export function computeVerdict(s) {
     add(WEIGHTS.priceDropGt50, `Harga jatuh ${fmtPct(s.priceChange24h)} dalam 24 jam`);
   }
 
-  const failed = s.failed || [];
+  const failed = Array.isArray(s.failed) ? s.failed : [];
   const coreFailed = ['liquidity', 'holders', 'authority', 'price'].filter((k) => failed.includes(k));
   const allCoreFailed = coreFailed.length === 4;
 
+  // Pertahanan: pemanggil tanpa info `failed` dan tanpa satu pun sinyal
+  // terukur tidak boleh mendapat LOW bersih palsu — tidak ada yang dinilai.
+  const hasAnySignal =
+    typeof s.liquidityUsd === 'number' || typeof s.top10Pct === 'number' ||
+    typeof s.priceChange24h === 'number' || typeof s.poolAgeDays === 'number' ||
+    s.mintAuthority === 'active' || s.mintAuthority === 'revoked' ||
+    s.freezeAuthority === 'active' || s.freezeAuthority === 'revoked' ||
+    s.honeypot === 'yes' || s.honeypot === 'no';
+  if ((!Array.isArray(s.failed) || s.failed.length === 0) && !hasAnySignal) {
+    return { verdict: 'UNKNOWN', score: 0, breakdown: [], capped: false, floored: false, coreFailed: [], allCoreFailed: false };
+  }
+
   // Tidak ada sinyal inti sama sekali: tidak ada yang bisa dinilai.
   if (allCoreFailed) {
-    return { verdict: 'UNKNOWN', score: 0, breakdown: [], capped: false, coreFailed, allCoreFailed };
+    return { verdict: 'UNKNOWN', score: 0, breakdown: [], capped: false, floored: false, coreFailed, allCoreFailed };
   }
 
   let verdict;
   let capped = false;
+  let floored = false;
   if (s.honeypot === 'yes') {
     verdict = 'HIGH';
   } else if (score <= BANDS.lowMax) verdict = 'LOW';
@@ -102,23 +118,30 @@ export function computeVerdict(s) {
     verdict = 'WATCH';
     capped = true;
   }
+  if (verdict === 'LOW' && coreFailed.length > 0 && !allCoreFailed) {
+    // Ada cek inti yang gagal: jangan menenangkan di atas data yang belum lengkap.
+    // Lantai minimal WASPADA — LOW hanya dari data inti yang lengkap.
+    verdict = 'WATCH';
+    floored = true;
+  }
 
-  return { verdict, score, breakdown, capped, coreFailed, allCoreFailed };
+  return { verdict, score, breakdown, capped, floored, coreFailed, allCoreFailed };
 }
 
 export function buildConclusion({ name, verdict, score, breakdown, signals }) {
   const reasons = breakdown.map((b) => b.reason);
   const first = reasons[0] || '';
   const second = reasons[1] || '';
+  const reasonText = [first, second].filter(Boolean).join('. ');
   let text;
   if (verdict === 'UNKNOWN') {
     text = `Agen tidak bisa memberi verdict untuk ${name}: semua cek inti gagal dan tidak ada data yang cukup. Jangan anggap ini aman — ini berarti tidak diketahui, bukan berarti bersih.`;
   } else if (verdict === 'HIGH') {
-    text = `${name} berisiko tinggi. ${first}${second ? '. ' + second : ''}. Jangan masuk besar, dan jangan masuk sama sekali bila tidak siap kehilangan semuanya.`;
+    text = `${name} berisiko tinggi.${reasonText ? ' ' + reasonText + '.' : ''} Jangan masuk besar, dan jangan masuk sama sekali bila tidak siap kehilangan semuanya.`;
   } else if (verdict === 'WATCH') {
-    text = `${name} perlu diwaspadai. ${first}${second ? '. ' + second : ''}. Tetap hati-hati, periksa lagi sebelum memutuskan.`;
+    text = `${name} perlu diwaspadai.${reasonText ? ' ' + reasonText + '.' : ''} Tetap hati-hati, periksa lagi sebelum memutuskan.`;
   } else {
-    text = `Struktur ${name} tampak sehat dari data yang diperiksa. ${first ? first + '. ' : ''}Tetap pantau perubahannya sebelum memutuskan.`;
+    text = `Struktur ${name} tampak sehat dari data yang diperiksa. ${reasonText ? reasonText + '. ' : ''}Tetap pantau perubahannya sebelum memutuskan.`;
   }
   // Kejujuran saat sebagian cek inti gagal: verdict hanya dari data yang
   // berhasil diperiksa. Tanpa kalimat ini, verdict LOW dari data yang
@@ -134,6 +157,9 @@ export function buildConclusion({ name, verdict, score, breakdown, signals }) {
 export function buildMoneyFraming(priceChange24h) {
   if (typeof priceChange24h !== 'number') return null;
   const value = 100000 * (1 + priceChange24h / 100);
+  if (priceChange24h === 0) {
+    return `Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar ${fmtRp(value)} — tidak berubah dalam 24 jam.`;
+  }
   const move = priceChange24h < 0 ? 'turun' : 'naik';
   const pct = Math.abs(priceChange24h).toFixed(1).replace('.', ',') + '%';
   return `Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar ${fmtRp(value)} — ${move} ${pct} dalam 24 jam.`;
@@ -152,7 +178,7 @@ export function buildSimpleExplanation({ name, verdict, signals }) {
   if (typeof signals.top10Pct === 'number') {
     lines.push({
       title: 'Analogi holder',
-      body: `10 pembeli terbesar memegang ${fmtPct(signals.top10Pct)} dari semua token. ${signals.top10Pct > 35 ? 'Itu seperti sepuluh orang menguasai hampir separuh isi toko — kalau mereka keluar bersamaan, toko bisa kosong.' : 'Itu masih dalam batas yang wajar untuk token sejenis.'}`,
+      body: `10 pembeli terbesar memegang ${fmtShare(signals.top10Pct)} dari semua token. ${signals.top10Pct > 35 ? 'Itu seperti sepuluh orang menguasai hampir separuh isi toko — kalau mereka keluar bersamaan, toko bisa kosong.' : 'Itu masih dalam batas yang wajar untuk token sejenis.'}`,
     });
   }
   if (typeof signals.priceChange24h === 'number') {
@@ -173,6 +199,14 @@ export function buildSimpleExplanation({ name, verdict, signals }) {
             : 'Dari data yang diperiksa, tidak ada lampu merah besar. Tetap pantau, karena data bisa berubah.',
   });
   return lines;
+}
+
+// Arah perubahan otoritas: dicabut = perbaikan ("baik"), menjadi aktif =
+// risiko naik ("buruk"), kehilangan kepastian = "buruk".
+function authorityDirection(from, to) {
+  if (to === 'revoked') return 'baik';
+  if (to === 'active') return 'buruk';
+  return 'buruk';
 }
 
 // Diff "apa yang berubah" antara dua pemeriksaan token yang sama.
@@ -203,7 +237,7 @@ export function diffChecks(prev, next) {
       before: prev.signals.mintAuthority,
       after: next.signals.mintAuthority,
       delta: '',
-      direction: 'buruk',
+      direction: authorityDirection(prev.signals.mintAuthority, next.signals.mintAuthority),
     });
   }
   if (prev.signals.freezeAuthority !== next.signals.freezeAuthority) {
@@ -212,7 +246,7 @@ export function diffChecks(prev, next) {
       before: prev.signals.freezeAuthority,
       after: next.signals.freezeAuthority,
       delta: '',
-      direction: 'buruk',
+      direction: authorityDirection(prev.signals.freezeAuthority, next.signals.freezeAuthority),
     });
   }
   return changes;
@@ -246,12 +280,16 @@ export function detectAlerts(prev, next) {
     push('liquidity', 'Likuiditas turun lebih dari separuh', `Likuiditas ${next.token.name} menyusut dari ${fmtUSD(p.liquidityUsd)} menjadi ${fmtUSD(n.liquidityUsd)}.`, fmtUSD(p.liquidityUsd), fmtUSD(n.liquidityUsd));
   }
   if (typeof p.top10Pct === 'number' && typeof n.top10Pct === 'number' && p.top10Pct - n.top10Pct >= 10) {
-    push('holders', 'Holder besar melepas token', `Kepemilikan 10 holder terbesar turun dari ${fmtPct(p.top10Pct)} menjadi ${fmtPct(n.top10Pct)} — sebagian besar melepas tokennya.`, fmtPct(p.top10Pct), fmtPct(n.top10Pct));
+    push('holders', 'Holder besar melepas token', `Kepemilikan 10 holder terbesar turun dari ${fmtShare(p.top10Pct)} menjadi ${fmtShare(n.top10Pct)} — sebagian besar melepas tokennya.`, fmtShare(p.top10Pct), fmtShare(n.top10Pct));
   }
   if (typeof p.creatorPct === 'number' && typeof n.creatorPct === 'number' && p.creatorPct - n.creatorPct >= 10) {
-    push('creator', 'Creator menjual sebagian besar bagiannya', `Bagian creator turun dari ${fmtPct(p.creatorPct)} menjadi ${fmtPct(n.creatorPct)}.`, fmtPct(p.creatorPct), fmtPct(n.creatorPct));
+    push('creator', 'Creator menjual sebagian besar bagiannya', `Bagian creator turun dari ${fmtShare(p.creatorPct)} menjadi ${fmtShare(n.creatorPct)}.`, fmtShare(p.creatorPct), fmtShare(n.creatorPct));
   }
-  if (p.mintAuthority !== n.mintAuthority || p.freezeAuthority !== n.freezeAuthority) {
+  // Otoritas berubah hanya memperingatkan bila arahnya memburuk; pencabutan
+  // otoritas (aktif→dicabut) adalah perbaikan, bukan peringatan.
+  const mintWorse = p.mintAuthority !== n.mintAuthority && authorityDirection(p.mintAuthority, n.mintAuthority) === 'buruk';
+  const freezeWorse = p.freezeAuthority !== n.freezeAuthority && authorityDirection(p.freezeAuthority, n.freezeAuthority) === 'buruk';
+  if (mintWorse || freezeWorse) {
     push('authority', 'Otoritas berubah', `Otoritas mint/freeze ${next.token.name} berubah: mint ${p.mintAuthority} → ${n.mintAuthority}, freeze ${p.freezeAuthority} → ${n.freezeAuthority}.`, `${p.mintAuthority}/${p.freezeAuthority}`, `${n.mintAuthority}/${n.freezeAuthority}`);
   }
   return alerts;

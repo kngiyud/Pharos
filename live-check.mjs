@@ -7,6 +7,8 @@ import { computeVerdict, buildConclusion, buildMoneyFraming } from './verdict.mj
 
 const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+// Pangsa statis (bukan perubahan): tanpa tanda '+'.
+const fmtShare = (n) => Number(n).toFixed(1).replace('.', ',') + '%';
 
 export function mapAuthority(v) {
   if (v === null || v === undefined || v === '') return 'unknown';
@@ -15,7 +17,8 @@ export function mapAuthority(v) {
   return 'unknown';
 }
 
-export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades, chart }, atLabel) {
+export function parseLiveCheck(mint, opts = {}, atLabel) {
+  const { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades, chart } = opts || {};
   const ia = info?.data?.attributes || null;
   const ta = tokenData?.data?.attributes || null;
   const evidence = [];
@@ -33,17 +36,23 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     poolAddress = (pool.id || '').replace(/^solana_/, '');
     poolDex = pool.relationships?.dex?.data?.id || null;
     const reserve = Number(pool.attributes.reserve_in_usd);
-    if (Number.isFinite(reserve) && reserve > 0) liquidityUsd = reserve;
+    // Reserve $0 yang nyata adalah angka, bukan kegagalan — tampilkan apa adanya.
+    if (Number.isFinite(reserve)) liquidityUsd = reserve;
     const created = pool.attributes.pool_created_at;
-    if (created) {
-      poolAgeDays = Math.max(0, Math.floor((Date.now() - new Date(created).getTime()) / 86400000));
+    const createdMs = created ? new Date(created).getTime() : NaN;
+    // Tanggal tidak valid atau masa depan = umur tidak diketahui: tanpa baris
+    // umur, tanpa poin pool muda. Jangan pernah menampilkan "NaN hari".
+    if (Number.isFinite(createdMs) && createdMs <= Date.now()) {
+      poolAgeDays = Math.floor((Date.now() - createdMs) / 86400000);
     }
   }
+  let liquidityTokenLevel = false;
   if (liquidityUsd === null && ta && Number.isFinite(Number(ta.total_reserve_in_usd))) {
     liquidityUsd = Number(ta.total_reserve_in_usd);
+    liquidityTokenLevel = true;
   }
   if (liquidityUsd !== null) {
-    ev('Likuiditas pool', fmtUSD(liquidityUsd), 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+    ev('Likuiditas pool', fmtUSD(liquidityUsd), liquidityTokenLevel ? 'CoinGecko — token info (total reserve semua pool)' : 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
   } else {
     failed.push('liquidity');
     ev('Likuiditas pool', 'Gagal diambil', 'CoinGecko — pool Solana', '', 'failed');
@@ -64,20 +73,22 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     const holders = Array.isArray(topHolders) ? topHolders : (topHolders?.attributes?.holders || []);
     if (Array.isArray(holders) && holders.length > 0) {
       const sum = holders.slice(0, 10).reduce((acc, h) => acc + (Number(h.percentage) || 0), 0);
-      if (sum > 0) top10Pct = sum;
+      // Daftar terpotong (<10) tidak boleh menimpa angka top-10 dari info —
+      // pakai info bila ada. Daftar parsial hanya dipakai bila info diam.
+      if (sum > 0 && (holders.length >= 10 || top10Pct === null)) top10Pct = sum;
     }
   }
   if (ia?.developer_holding_percentage !== undefined && ia.developer_holding_percentage !== null) {
     creatorPct = Number(ia.developer_holding_percentage);
   }
   if (top10Pct !== null) {
-    ev('10 holder terbesar', fmtPct(top10Pct), 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+    ev('10 holder terbesar', fmtShare(top10Pct), 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
   } else {
     failed.push('holders');
     ev('10 holder terbesar', 'Gagal diambil', 'CoinGecko — top holders', '', 'failed');
   }
   if (holderCount !== null) ev('Jumlah holder', holderCount.toLocaleString('id-ID'), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
-  if (creatorPct !== null) ev('Bagian creator', fmtPct(creatorPct), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  if (creatorPct !== null) ev('Bagian creator', fmtShare(creatorPct), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
 
   // --- otoritas: RPC otoritatif, CoinGecko pembanding ---
   let mintAuthority = 'unknown';
@@ -94,17 +105,20 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   }
   const cgMint = mapAuthority(ia?.mint_authority);
   const cgFreeze = mapAuthority(ia?.freeze_authority);
-  let conflict = null;
+  const conflicts = [];
   if (rpcAuthority) {
     if (cgMint !== 'unknown' && cgMint !== rpcAuthority.mint) {
-      conflict = { field: 'mintAuthority', coingecko: cgMint, rpc: rpcAuthority.mint, used: 'rpc' };
-    } else if (cgFreeze !== 'unknown' && cgFreeze !== rpcAuthority.freeze) {
-      conflict = { field: 'freezeAuthority', coingecko: cgFreeze, rpc: rpcAuthority.freeze, used: 'rpc' };
+      conflicts.push({ field: 'mintAuthority', coingecko: cgMint, rpc: rpcAuthority.mint, used: 'rpc' });
+    }
+    if (cgFreeze !== 'unknown' && cgFreeze !== rpcAuthority.freeze) {
+      conflicts.push({ field: 'freezeAuthority', coingecko: cgFreeze, rpc: rpcAuthority.freeze, used: 'rpc' });
     }
   } else {
     if (cgMint !== 'unknown') mintAuthority = cgMint;
     if (cgFreeze !== 'unknown') freezeAuthority = cgFreeze;
   }
+  // null bila tidak ada konflik; array bila ada (bisa dua-duanya).
+  const conflict = conflicts.length ? conflicts : null;
   if (mintAuthority === 'unknown' && freezeAuthority === 'unknown' && cgMint === 'unknown' && cgFreeze === 'unknown') {
     failed.push('authority');
   }
@@ -161,7 +175,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     ev('Skor RugCheck', `${rug.score} (normalisasi ${rug.score_normalised ?? '?'})`, 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
     const lpPct = rug.markets?.[0]?.lp?.lpLockedPct;
     if (lpPct !== undefined && lpPct !== null) {
-      ev('LP terkunci (RugCheck)', fmtPct(Number(lpPct)), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+      ev('LP terkunci (RugCheck)', fmtShare(Number(lpPct)), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
     }
     if (Array.isArray(rug.risks) && rug.risks.length > 0) {
       ev('Risiko RugCheck', rug.risks.map((r) => r.name).join('; '), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
@@ -186,7 +200,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
       freezable: gpFlag(goplusData.freezable),
       closable: gpFlag(goplusData.closable),
       metadataMutable: gpFlag(goplusData.metadata_mutable),
-      nonTransferable: goplusData.non_transferable === '1' ? 'yes' : goplusData.non_transferable === '0' ? 'no' : 'unknown',
+      nonTransferable: (() => { const v = goplusData.non_transferable; if (v === null || v === undefined || v === '') return 'unknown'; const n = Number(v); return n === 1 ? 'yes' : n === 0 ? 'no' : 'unknown'; })(),
       transferHook: Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length > 0,
       holderCount: goplusData.holder_count ? Number(goplusData.holder_count) : null,
       trustedToken: trusted === 1 || trusted === '1' || trusted === true ? 'yes' : trusted === 0 || trusted === '0' || trusted === false ? 'no' : 'unknown',
@@ -208,11 +222,18 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   // klasik tidak punya fee transfer — 0% dari konstruksinya.
   let feePct = null;
   let feeSource = null;
-  const rugFee = rug?.transferFee?.pct;
-  if (Number.isFinite(Number(rugFee))) { feePct = Number(rugFee); feeSource = 'RugCheck — transferFee'; }
+  // pct null/undefined/bukan-angka = tidak diketahui, BUKAN 0% (Number(null) = 0).
+  const rugFeeRaw = rug?.transferFee?.pct;
+  const rugFee = (rugFeeRaw === null || rugFeeRaw === undefined || rugFeeRaw === '') ? null : Number(rugFeeRaw);
+  if (Number.isFinite(rugFee)) { feePct = rugFee; feeSource = 'RugCheck — transferFee'; }
   if (feePct === null && Array.isArray(extensions)) {
     const tfc = extensions.find((e) => e.extension === 'transferFeeConfig');
-    const bpsVals = [tfc?.olderTransferFee?.transferFeeBasisPoints, tfc?.newerTransferFee?.transferFeeBasisPoints, tfc?.transferFeeBasisPoints].map(Number).filter((n) => Number.isFinite(n));
+    // Ekstensi jsonParsed bersarang di `.state` (bentuk flat lama tetap didukung).
+    // Nama sub-field di dalam state mengikuti layout parsed Solana; belum
+    // terverifikasi terhadap mint ber-fee asli (tidak ada di fixture) — bila
+    // bentuknya berbeda, hasilnya tetap "Tidak dilaporkan", bukan angka karangan.
+    const feeState = tfc?.state ?? tfc;
+    const bpsVals = [feeState?.olderTransferFee?.transferFeeBasisPoints, feeState?.newerTransferFee?.transferFeeBasisPoints, feeState?.transferFeeBasisPoints].map(Number).filter((n) => Number.isFinite(n));
     if (bpsVals.length) { feePct = Math.max(...bpsVals) / 100; feeSource = 'Solana RPC — ekstensi Token-2022'; }
   }
   if (feePct === null && rpc?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') {
@@ -262,7 +283,8 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   if (goplusData) {
     controlsKnown = true; if (!controlsSources.includes('GoPlus')) controlsSources.push('GoPlus');
     if (Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length && !controls.includes('transfer hook')) controls.push('transfer hook');
-    if (goplusData.non_transferable === 1 && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+    // GoPlus mengembalikan string '0'/'1' untuk non_transferable — terima keduanya.
+    if (Number(goplusData.non_transferable) === 1 && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
   }
   if (!controlsKnown && rpc?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') {
     controlsKnown = true; controlsSources.push('Solana RPC — program SPL Token klasik');
@@ -281,7 +303,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     priceChange24h, poolAgeDays, holderCount,
     gtVerified: ia?.gt_verified ?? null, honeypot, creatorPct, failed,
   };
-  const { verdict, score, breakdown, capped } = computeVerdict(signals);
+  const { verdict, score, breakdown, capped, floored } = computeVerdict(signals);
   const name = ia?.name || 'Token';
   const symbol = ia?.symbol || '';
   const unknownLines = [];
@@ -306,7 +328,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
       gtVerified: ia?.gt_verified ?? null, gtScore: ia?.gt_score ?? null,
       poolAddress, dex: poolDex,
     },
-    signals, verdict, score, breakdown, capped,
+    signals, verdict, score, breakdown, capped, floored,
     conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
     moneyFraming: buildMoneyFraming(priceChange24h),
     unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null, chart: chart ?? null, transferControls: controlsKnown ? controls : null,

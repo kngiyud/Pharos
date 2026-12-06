@@ -120,11 +120,15 @@ ini menyatakan itu dengan jujur: tidak ada panggilan LLM di aplikasi ini.
 | Harga jatuh > 50% dalam 24 jam | +5 |
 
 **Batas:** 0–19 = RISIKO RENDAH, 20–54 = WASPADA, 55+ = RISIKO TINGGI.
-Bila ada cek inti yang gagal (likuiditas/holder/otoritas/harga), verdict
-dibatasi maksimal WASPADA. Bila **semua** cek inti gagal: **TAK DIKETAHUI** —
-tidak pernah menebak. Bila CoinGecko menandai `is_honeypot: yes`, verdict
-langsung RISIKO TINGGI. Nilai `is_honeypot: unknown` (yang umum di Solana)
-tidak menambah skor, melainkan ditulis di baris "yang tidak bisa diperiksa".
+Bila ada cek inti yang gagal (likuiditas/holder/otoritas/harga) tetapi tidak
+semua, verdict selalu WASPADA: tidak pernah RISIKO RENDAH (lantai minimal)
+maupun RISIKO TINGGI (dibatasi) dari data yang tidak lengkap. Bila **semua**
+cek inti gagal: **TAK DIKETAHUI** — tidak pernah menebak. Bila CoinGecko
+menandai `is_honeypot: yes`, verdict langsung RISIKO TINGGI. Nilai
+`is_honeypot: unknown` (yang umum di Solana) tidak menambah skor, melainkan
+ditulis di baris "yang tidak bisa diperiksa". Karena bobot bersifat diskret
+dan tier-nya saling eksklusif, tidak semua skor dalam rentang tercapai
+(mis. skor 19 atau 54 tidak pernah muncul); band tetap berlaku apa adanya.
 
 Implementasi: `verdict.mjs` (`computeVerdict`, `buildConclusion`,
 `buildMoneyFraming`, `detectAlerts`, `detectThresholdCross`). Mengubah bobot di kode tanpa mengubah
@@ -258,7 +262,11 @@ jalan.
    GeckoTerminal; (d) **kontrol transfer** — ekstensi on-chain yang bisa
    memblokir jual (transfer hook, delegasi permanen, pausable,
    non-transferable) dari ekstensi RPC + RugCheck + GoPlus; token SPL
-   klasik tidak punya ekstensi dari konstruksinya. Baris bukti ringkas di
+   klasik tidak punya ekstensi dari konstruksinya. Bila CoinGecko tidak
+   menjawab (kunci mati), lapis (a) tidak dapat berjalan karena daftar
+   holder berasal dari CoinGecko — lapis (b)–(d) tetap berjalan dari
+   sumber publik, dan memo menyatakan simulasi tidak tersedia dengan
+   jujur. Baris bukti ringkas di
    memo berupa tombol **Bukti** (ketuk untuk detail sumber) dengan tombol
    **Trading** di sampingnya (tautan luar ke halaman token di DexScreener,
    tab baru; aplikasi sendiri tidak trading). Simulasi yang berhasil hanya membuktikan token bisa
@@ -312,9 +320,9 @@ jalan.
     alamat yang terpotong satu segmen (41 karakter, 30 byte) — bukan dari
     alamat demo. Mint buruk/unknown ditangani sebagai baris suplemen
     "unknown", bukan tebakan.
-11. **QA 7 Des 2026** — 38 unit test fungsi murni, 63 cek API, 61 cek
-    browser (CDP, alur penuh, 0 console error) + 6 cek mode live kunci
-    dummy. Perbaikan: tombol "Hapus ambang" di kartu ambang memo (sebelumnya
+11. **QA** — 45 unit test fungsi murni + parser (`test/verdict.test.mjs`,
+    jalankan `node --test` atau `npm test`, tanpa dependensi). Riwayat
+    perbaikan 7 Des 2026: tombol "Hapus ambang" di kartu ambang memo (sebelumnya
     hapus hanya dari pantauan); kesimpulan kini menyebut cek inti yang gagal
     bila verdict dihitung dari data sebagian; posisi badge peringatan di nav
     bawah digeser agar tidak menutupi label; placeholder input ambang
