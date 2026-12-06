@@ -65,22 +65,6 @@ function leniFace(v) {
   return { LOW: LENI.senang, WATCH: LENI.lirik, HIGH: LENI.tegak }[v] || LENI.base;
 }
 
-function statRows(check) {
-  const s = check.signals;
-  const link = (url) => url ? '<a class="src" href="' + esc(url) + '" target="_blank" rel="noopener">Lihat sumber ↗</a>' : '';
-  const evUrl = (label) => {
-    const row = (check.evidence || []).find((e) => e.label === label);
-    return row ? row.url : '';
-  };
-  const mintWarn = s.mintAuthority === 'active';
-  return '<div class="rows">'
-    + '<div class="row"><span class="rl">Likuiditas USD</span><span class="rv">' + fmtUSD(s.liquidityUsd) + link(evUrl('Likuiditas pool')) + '</span></div>'
-    + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtShare(s.top10Pct) + link(evUrl('10 holder terbesar')) + '</span></div>'
-    + '<div class="row"><span class="rl">Otoritas mint</span><span class="rv">' + (mintWarn ? '<span class="warn">' + AUTHORITY_LABEL[s.mintAuthority] + '</span>' : AUTHORITY_LABEL[s.mintAuthority]) + link(evUrl('Otoritas mint')) + '</span></div>'
-    + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(s.priceChange24h) + link(evUrl('Harga 24 jam')) + '</span></div>'
-    + '</div>';
-}
-
 function unknownBlock(check) {
   if (!check.unknownLines || !check.unknownLines.length) return '';
   return '<div class="unknown"><b>Yang tidak bisa diperiksa:</b><ul>'
@@ -193,6 +177,19 @@ function evidencePreviewHTML(check) {
   return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk melihat sumbernya. Tombol Trading membuka halaman trading token ini di DexScreener (tab baru, di luar aplikasi). Ledger lengkap ada di “Lihat bukti”.</p>' + rows + '</div>';
 }
 
+function memoMeta(check) {
+  const s = check.signals || {};
+  const parts = [];
+  if (typeof s.holderCount === 'number') parts.push(s.holderCount.toLocaleString('id-ID') + ' holder');
+  if (typeof s.poolAgeDays === 'number') parts.push('pool ' + s.poolAgeDays + ' hari');
+  // LP 0 di fixture demo adalah placeholder, bukan hasil ukur — hanya tampilkan
+  // bila terukur positif; LP 0% live tetap tampil di baris bukti RugCheck.
+  const lp = check.pool && typeof check.pool.lockedLiquidityPct === 'number' ? check.pool.lockedLiquidityPct : null;
+  if (lp !== null && lp > 0) parts.push('LP ' + fmtShare(lp) + ' terkunci');
+  if (!parts.length) return '';
+  return '<div class="meta">' + esc(parts.join(' · ')) + '</div>';
+}
+
 function memoHTML(check) {
   const t = check.token;
   const initial = esc((t.symbol || t.name || '?').slice(0, 1));
@@ -209,10 +206,10 @@ function memoHTML(check) {
     + '<div class="scorebar"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + barColor + '"></i></div>'
     + '<div class="addr">' + esc(t.address) + '</div>'
     + '<div class="sub2 small">Pool ' + esc(t.dex || 'Solana') + ' · diperiksa ' + esc(check.fetchedAtLabel) + '</div>'
-    + statRows(check)
-    + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
     + chartHTML(check)
+    + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
     + evidencePreviewHTML(check)
+    + memoMeta(check)
     + '<div class="why">' + esc(check.conclusion) + '</div>'
     + unknownBlock(check)
     + '</div></div>'

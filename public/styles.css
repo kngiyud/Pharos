@@ -79,6 +79,7 @@ input[type=number]:focus{border-color:var(--grad2)}
 .rv .warn{color:var(--warn)}
 .note{margin-top:10px;font-size:13.5px;line-height:1.6;border-radius:10px;padding:10px 12px;color:#F0DCAE;background:linear-gradient(120deg,rgba(251,191,36,.14),rgba(251,191,36,.05));border:1px solid rgba(251,191,36,.35)}
 .money{margin-top:10px;font-size:13.5px;line-height:1.6;color:#C8CDD5}
+.meta{margin-top:10px;font-size:13px;line-height:19px;color:var(--muted)}
 .unknown{margin-top:10px;font-size:12.5px;line-height:1.6;color:var(--muted);border-top:1px dashed rgba(255,255,255,.15);padding-top:10px}
 .unknown li{margin-left:16px}
 .attr{font-size:11px;color:#6B7280;text-align:center;line-height:1.6;margin-top:14px}
