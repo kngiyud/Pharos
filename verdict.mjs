@@ -120,6 +120,14 @@ export function buildConclusion({ name, verdict, score, breakdown, signals }) {
   } else {
     text = `Struktur ${name} tampak sehat dari data yang diperiksa. ${first ? first + '. ' : ''}Tetap pantau perubahannya sebelum memutuskan.`;
   }
+  // Kejujuran saat sebagian cek inti gagal: verdict hanya dari data yang
+  // berhasil diperiksa. Tanpa kalimat ini, verdict LOW dari data yang
+  // sebagian besar hilang akan terbaca sebagai "aman" penuh.
+  const failed = (signals && signals.failed) || [];
+  const coreFailed = ['liquidity', 'holders', 'authority', 'price'].filter((k) => failed.includes(k));
+  if (verdict !== 'UNKNOWN' && coreFailed.length > 0) {
+    text += ` Sebagian pemeriksaan gagal (${coreFailed.join(', ')}), jadi verdict ini hanya dari data yang berhasil diperiksa — bukan penilaian penuh.`;
+  }
   return text;
 }
 

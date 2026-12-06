@@ -126,10 +126,23 @@ async function rugCheck(mint) {
 }
 
 async function jupiterQuote(inputMint, amount) {
-  const url = `https://quote-api.jup.ag/v6/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${SOL_MINT}&amount=${encodeURIComponent(amount)}&slippageBps=50`;
-  const r = await fetchJson(url, { timeoutMs: 6000 });
+  // Jupiter Ultra menjawab dari VM ini (terverifikasi 7 Des 2026, tanpa kunci:
+  // kuote 1.000 BONK -> outAmount 30.692 lamport, dampak harga 0,003%,
+  // 5 panggilan berurutan semua 200). v6 (quote-api.jup.ag) tidak menjawab
+  // dari VM ini (curl 000) — dipertahankan sebagai cadangan. Hanya field
+  // kuote yang diambil; field `transaction` tidak pernah dibaca/diteruskan
+  // — tidak ada jalur eksekusi.
+  const pct = (v) => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 10000) / 10000) : '—'; };
+  const labelsOf = (plan) => [...new Set((plan || []).map((r) => r?.swapInfo?.label).filter(Boolean))].slice(0, 3);
+  const ultraUrl = `https://api.jup.ag/ultra/v1/order?inputMint=${encodeURIComponent(inputMint)}&outputMint=${SOL_MINT}&amount=${encodeURIComponent(amount)}&slippageBps=50`;
+  const u = await fetchJson(ultraUrl, { timeoutMs: 8000 });
+  if (u.ok && u.json && typeof u.json.outAmount === 'string' && u.json.outAmount !== '0') {
+    return { ok: true, source: 'Jupiter Ultra', inAmount: u.json.inAmount, outAmount: u.json.outAmount, priceImpactPct: pct(u.json.priceImpactPct), routePlan: (u.json.routePlan || []).length, routeLabels: labelsOf(u.json.routePlan) };
+  }
+  const v6Url = `https://quote-api.jup.ag/v6/quote?inputMint=${encodeURIComponent(inputMint)}&outputMint=${SOL_MINT}&amount=${encodeURIComponent(amount)}&slippageBps=50`;
+  const r = await fetchJson(v6Url, { timeoutMs: 8000 });
   if (!r.ok || !r.json || !r.json.outAmount) return { ok: false, data: null };
-  return { ok: true, data: r.json };
+  return { ok: true, source: 'Jupiter v6', inAmount: r.json.inAmount, outAmount: r.json.outAmount, priceImpactPct: pct(r.json.priceImpactPct), routePlan: (r.json.routePlan || []).length, routeLabels: labelsOf(r.json.routePlan) };
 }
 
 async function goplusCheck(mint) {
@@ -502,8 +515,8 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { available: false, reason: 'Kuote Jupiter tidak menjawab — simulasi jual tidak bisa divalidasi saat ini. Ini bukan bukti token tidak bisa dijual.' });
     }
     return sendJson(res, 200, {
-      available: true, inAmount: q.data.inAmount, outAmount: q.data.outAmount,
-      priceImpactPct: q.data.priceImpactPct, routePlan: (q.data.routePlan || []).length,
+      available: true, source: q.source, inAmount: q.inAmount, outAmount: q.outAmount,
+      priceImpactPct: q.priceImpactPct, routePlan: q.routePlan, routeLabels: q.routeLabels,
     });
   }
 

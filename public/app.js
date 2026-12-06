@@ -102,7 +102,7 @@ function platformLinksHTML(check) {
     + '<p class="small muted" style="margin-top:4px">Tautan langsung ke halaman koin ini di DexScreener dan Birdeye. Ini bukan data trending milik aplikasi — tautan hanya membuka platform tersebut.</p>'
     + '<div class="grid2" style="margin-top:10px">'
     + '<a class="pill" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
-    + '<a class="pill" href="https://birdeye.so/token/' + esc(a) + '?chain=solana" target="_blank" rel="noopener">Birdeye ↗</a>'
+    + '<a class="pill" href="https://birdeyeterminal.com/solana/token/' + esc(a) + '" target="_blank" rel="noopener">Birdeye ↗</a>'
     + '</div></div>';
 }
 
@@ -295,7 +295,7 @@ function renderConfirm() {
     + '<div style="margin-top:10px"><button class="pill-btn" id="btnCopy">Salin alamat</button>'
     + '<a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
     + '<a class="pill-btn" href="https://dexscreener.com/solana/' + esc(c.address) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
-    + '<a class="pill-btn" href="https://birdeye.so/token/' + esc(c.address) + '?chain=solana" target="_blank" rel="noopener">Birdeye ↗</a></div>'
+    + '<a class="pill-btn" href="https://birdeyeterminal.com/solana/token/' + esc(c.address) + '" target="_blank" rel="noopener">Birdeye ↗</a></div>'
     + '<p class="small muted" style="margin-top:10px">' + (c.gtVerified ? 'Terverifikasi CoinGecko. ' : '')
     + (c.liquidityUsd ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + '. ' : '')
     + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder.' : '') + '</p></div>'
@@ -313,7 +313,7 @@ function thresholdCardHTML(check) {
   const price = check.price && typeof check.price.usd === 'number' ? fmtPrice(check.price.usd) : '—';
   return '<div class="card" id="thresholdCard"><h3>Ambang harga</h3>'
     + '<p class="small muted" style="margin-top:4px">Bila harga melewati ambang saat pantauan diperiksa (tiap 15 menit atau “Periksa semua sekarang”), peringatan masuk ke log. Harga saat ini: <b>' + price + '</b> per token.</p>'
-    + '<form id="thresholdForm" class="threshold-row"><input type="number" id="thresholdInput" step="any" min="0" inputmode="decimal" placeholder="Ambang dalam USD, mis. 0.00002"><button class="pill-btn" type="submit">Simpan ambang</button></form>'
+    + '<form id="thresholdForm" class="threshold-row"><input type="number" id="thresholdInput" step="any" min="0" inputmode="decimal" placeholder="Ambang USD, mis. 0.00002"><button class="pill-btn" type="submit">Simpan ambang</button><button class="pill-btn" type="button" id="thresholdDelete" style="display:none">Hapus ambang</button></form>'
     + '<p class="small" id="thresholdStatus" style="margin-top:8px"></p></div>';
 }
 
@@ -321,6 +321,7 @@ async function loadThresholdCard(check) {
   const statusEl = $('#thresholdStatus');
   const input = $('#thresholdInput');
   const form = $('#thresholdForm');
+  const delBtn = $('#thresholdDelete');
   if (!form || !input) return;
   let entry = null;
   try {
@@ -329,7 +330,9 @@ async function loadThresholdCard(check) {
   } catch { /* anggap belum dipantau */ }
   const price = check.price && typeof check.price.usd === 'number' ? check.price.usd : null;
   const render = () => {
-    if (entry && typeof entry.thresholdUsd === 'number') {
+    const has = !!(entry && typeof entry.thresholdUsd === 'number');
+    if (delBtn) delBtn.style.display = has ? '' : 'none';
+    if (has) {
       input.value = entry.thresholdUsd;
       let side = '';
       if (price !== null) {
@@ -343,6 +346,16 @@ async function loadThresholdCard(check) {
     }
   };
   render();
+  if (delBtn) delBtn.onclick = async () => {
+    try {
+      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: null }) });
+      if (!r.ok) { toast(r.error || 'Gagal menghapus ambang.'); return; }
+      entry = { thresholdUsd: null, lastPriceUsd: r.lastPriceUsd };
+      input.value = '';
+      toast('Ambang dihapus.');
+      render();
+    } catch (err) { toast('Gagal: ' + err.message); }
+  };
   form.onsubmit = async (e) => {
     e.preventDefault();
     const raw = input.value.trim();
@@ -393,7 +406,10 @@ function renderEvidence() {
       const el = $('#quoteCard');
       if (!el) return;
       if (q.available) {
-        el.innerHTML = '<h3>Simulasi jual</h3><p class="small" style="margin-top:6px">Menjual token senilai contoh akan menerima <b>' + esc(q.outAmount) + ' lamport SOL</b> (dampak harga ' + esc(q.priceImpactPct) + '%, ' + esc(q.routePlan) + ' rute). Ini hanya kuote — tidak ada eksekusi.</p>';
+        const labels = (q.routeLabels || []).join(', ');
+        const dec = check.token && typeof check.token.decimals === 'number' ? check.token.decimals : null;
+        const amt = dec !== null ? (100000000 / Math.pow(10, dec)).toLocaleString('id-ID') + ' ' + esc(check.token.symbol || 'token') : '100.000.000 unit dasar';
+        el.innerHTML = '<h3>Simulasi jual</h3><p class="small" style="margin-top:6px">Kuote ' + esc(q.source || 'Jupiter') + ' (hanya kuote, tanpa eksekusi): menjual ' + amt + ' akan menerima <b>' + esc(q.outAmount) + ' lamport SOL</b> (dampak harga ' + esc(q.priceImpactPct) + '%, ' + esc(q.routePlan) + ' rute' + (labels ? ': ' + esc(labels) : '') + ').</p>';
       } else {
         let extra = '';
         // Perkiraan aritmetika dari harga CoinGecko — BUKAN kuote Jupiter.

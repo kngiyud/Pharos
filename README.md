@@ -245,13 +245,18 @@ jalan.
    lengkap dari sumber yang dipakai; yang tidak tersedia ditulis, bukan dikarang.
 3. **RugCheck adalah suplemen best-effort** — boleh gagal; kegagalannya tidak
    menggagalkan pemeriksaan.
-4. **Kuote Jupiter tidak menjawab dari VM pengembangan** — diuji ulang
-   6 Des 2026 malam, `curl` (empty reply) maupun `fetch` Node (fetch failed)
-   ke `quote-api.jup.ag` gagal. Bila kuote tidak menjawab, baris simulasi jual
-   menyatakan tidak tersedia dengan jujur, ditambah perkiraan aritmetika dari
-   harga CoinGecko (diberi label jelas: bukan kuote, tidak membuktikan token
-   bisa dijual). Di jaringan juri kuote mungkin bekerja; bila tidak, pesan
-   gagalnya tetap jujur. Tidak ada eksekusi dalam kondisi apa pun.
+4. **Kuote Jupiter: v6 tidak menjawab dari VM pengembangan, Ultra menjawab.**
+   Diuji 6 Des 2026 malam, `curl` (empty reply) maupun `fetch` Node ke
+   `quote-api.jup.ag/v6` gagal. **Alternatif terverifikasi 7 Des 2026:
+   Jupiter Ultra `api.jup.ag/ultra/v1/order` menjawab tanpa kunci** (kuote
+   1.000 BONK → 30.692 lamport, dampak harga 0,003%; 5 panggilan berurutan
+   semua 200; mint tak dikenal ditolak bersih 400). Server mencoba Ultra
+   dulu, v6 sebagai cadangan; hanya field kuote yang diambil — field
+   `transaction` tidak pernah dibaca/diteruskan, jadi tidak ada jalur
+   eksekusi. Bila kedua jalur tidak menjawab, baris simulasi jual menyatakan
+   tidak tersedia dengan jujur, ditambah perkiraan aritmetika dari harga
+   CoinGecko (diberi label jelas: bukan kuote, tidak membuktikan token bisa
+   dijual). Di mode demo kuote tidak diminta (data contoh).
 5. **Kunci Analyst gratis berakhir 31 Des 2026.** Setelah itu mode live butuh
    kunci berbayar atau kembali ke mode demo.
 6. **Evaluasi n=19** — verdict rules belum divalidasi pada sampel besar,
@@ -262,6 +267,27 @@ jalan.
 8. **Telegram/Discord sengaja tidak dibuat** — Kang mencoret Telegram
    6 Des 2026. Peringatan hanya di dalam aplikasi; pantauan berhenti bila
    aplikasi dimatikan. Tidak ada data yang dikirim ke Discord.
+9. **Tautan platform (diperiksa 7 Des 2026).** DexScreener memakai pola
+   `dexscreener.com/solana/<mint>` — benar; dari VM halaman ini kena tembok
+   bot Cloudflare, jadi tampilan akhirnya tetap perlu dicek di browser HP.
+   Birdeye memakai pola **baru** `birdeyeterminal.com/solana/token/<mint>`
+   (pola lama `birdeye.so/token/<mint>?chain=solana` mengembalikan "Page
+   Not Found"; `birdeye.so/solana/token/<mint>` me-redirect 308 ke domain
+   baru). Aplikasi memakai pola baru.
+10. **GoPlus dan alamat demo (diperiksa 7 Des 2026).** Alamat BONK demo
+    benar (32-byte, GoPlus mengembalikan code 1 untuk alamat lengkapnya).
+    Code 7013 "Address format error" yang sempat terlihat berasal dari
+    alamat yang terpotong satu segmen (41 karakter, 30 byte) — bukan dari
+    alamat demo. Mint buruk/unknown ditangani sebagai baris suplemen
+    "unknown", bukan tebakan.
+11. **QA 7 Des 2026** — 38 unit test fungsi murni, 63 cek API, 61 cek
+    browser (CDP, alur penuh, 0 console error) + 6 cek mode live kunci
+    dummy. Perbaikan: tombol "Hapus ambang" di kartu ambang memo (sebelumnya
+    hapus hanya dari pantauan); kesimpulan kini menyebut cek inti yang gagal
+    bila verdict dihitung dari data sebagian; posisi badge peringatan di nav
+    bawah digeser agar tidak menutupi label; placeholder input ambang
+    dipendekkan agar tidak terpotong. Tidak ada fitur baru, desain dan Leni
+    tidak disentuh.
 
 ## Keamanan
 
