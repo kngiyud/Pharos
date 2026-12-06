@@ -18,6 +18,8 @@ rules yang dipublikasikan di bawah.
 ![Memo riset](screenshots/03-memo.png)
 ![Ledger bukti](screenshots/04-bukti.png)
 
+Video demo: [demo-video.mp4](demo-video.mp4) (103 detik, caption Bahasa Indonesia, direkam dalam mode demo).
+
 ## Cara jalan
 
 Butuh **Node.js 18+**. Tanpa `npm install` — hanya modul bawaan Node.
