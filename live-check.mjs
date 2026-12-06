@@ -232,8 +232,50 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     ev('Jual di riwayat pool', 'Gagal diambil', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed');
   }
 
-  // Simulasi jual, fee transfer, dan riwayat jual adalah BUKTI, bukan skor:
-  // kegagalan sesaat (kuote basi, RPC gangguan) tidak boleh membalik verdict.
+  // --- kontrol transfer: deterministik dari ekstensi on-chain. RPC adalah
+  // sumber otoritatif (ekstensi dibaca langsung dari akun mint); RugCheck
+  // token_extensions + GoPlus transfer_hook sebagai silang. Gabungan
+  // fail-safe: bila satu sumber pun melaporkan kontrol, kontrol itu
+  // dilaporkan. Token SPL klasik tidak punya ekstensi dari konstruksinya —
+  // owner SPL klasik saja sudah membuktikan tidak ada kontrol. Bila tidak
+  // satu pun sumber menjawab, nyatakan tidak diketahui, jangan diasumsikan
+  // aman. defaultAccountState + mintCloseAuthority tidak dibaca: bentuk
+  // nilainya belum terverifikasi, dan keduanya bukan pemblokir jual.
+  const controls = [];
+  let controlsKnown = false;
+  const controlsSources = [];
+  if (Array.isArray(extensions)) {
+    controlsKnown = true; controlsSources.push('Solana RPC — ekstensi Token-2022');
+    if (extensions.some((e) => e.extension === 'transferHook') && !controls.includes('transfer hook')) controls.push('transfer hook');
+    if (extensions.some((e) => e.extension === 'permanentDelegate') && !controls.includes('delegasi permanen')) controls.push('delegasi permanen');
+    if (extensions.some((e) => e.extension === 'pausable') && !controls.includes('bisa dijeda')) controls.push('bisa dijeda');
+    if (extensions.some((e) => e.extension === 'nonTransferable') && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+  }
+  const rugExt = rug?.token_extensions;
+  if (rugExt && typeof rugExt === 'object') {
+    controlsKnown = true; if (!controlsSources.includes('RugCheck')) controlsSources.push('RugCheck');
+    if (rugExt.transferHook && !controls.includes('transfer hook')) controls.push('transfer hook');
+    if (rugExt.permanentDelegate && !controls.includes('delegasi permanen')) controls.push('delegasi permanen');
+    if (rugExt.pausableConfig && !controls.includes('bisa dijeda')) controls.push('bisa dijeda');
+    if (rugExt.nonTransferable && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+  }
+  if (goplusData) {
+    controlsKnown = true; if (!controlsSources.includes('GoPlus')) controlsSources.push('GoPlus');
+    if (Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length && !controls.includes('transfer hook')) controls.push('transfer hook');
+    if (goplusData.non_transferable === 1 && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+  }
+  if (!controlsKnown && rpc?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') {
+    controlsKnown = true; controlsSources.push('Solana RPC — program SPL Token klasik');
+  }
+  if (controlsKnown) {
+    ev('Kontrol transfer', controls.length ? 'Ada: ' + controls.join(', ') : 'Tidak ada — program token tidak bisa memblokir jual', controlsSources.join(' + '), `https://solscan.io/token/${mint}`, controls.length ? 'failed' : 'ok');
+  } else {
+    ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'failed');
+  }
+
+  // Simulasi jual, fee transfer, riwayat jual, dan kontrol transfer adalah
+  // BUKTI, bukan skor: kegagalan sesaat (kuote basi, RPC gangguan) tidak
+  // boleh membalik verdict.
   const signals = {
     liquidityUsd, top10Pct, mintAuthority, freezeAuthority,
     priceChange24h, poolAgeDays, holderCount,
@@ -249,6 +291,8 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   if (feePct !== null && feePct > 0) unknownLines.push(`Fee transfer ${feePct}% memotong hasil setiap transfer/jual — perhitungkan sebelum memutuskan.`);
   if (feePct === null) unknownLines.push('Fee transfer: tidak bisa diperiksa dari sumber yang menjawab saat pemeriksaan ini.');
   if (trades && trades.total > 0 && trades.sells === 0) unknownLines.push('Riwayat pool tidak menunjukkan satu pun penjualan yang berhasil — pola ini pantas dicurigai, tapi bukan bukti honeypot.');
+  if (!controlsKnown) unknownLines.push('Kontrol transfer (hook/delegasi/jeda): tidak bisa dipastikan — tidak ada sumber ekstensi yang menjawab.');
+  if (controls.length) unknownLines.push(`Kontrol transfer ditemukan (${controls.join(', ')}) — program/otoritas ini bisa memblokir transfer atau jual; baca detailnya sebelum memutuskan.`);
   if (!rug || rug.score === undefined) unknownLines.push('Skor RugCheck: suplemen tidak menjawab saat pemeriksaan ini.');
   if (!goplusData) unknownLines.push('GoPlus (sumber kedua untuk otoritas & metadata): tidak menjawab saat pemeriksaan ini.');
   if (creatorPct === null) unknownLines.push('Riwayat creator: tidak tersedia dari sumber yang dipakai agen.');
@@ -265,7 +309,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     signals, verdict, score, breakdown, capped,
     conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
     moneyFraming: buildMoneyFraming(priceChange24h),
-    unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null, chart: chart ?? null,
+    unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null, chart: chart ?? null, transferControls: controlsKnown ? controls : null,
     pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
     price: { usd: priceUsd, change24h: priceChange24h },
     fetchedAt: new Date().toISOString(),

@@ -212,9 +212,10 @@ Catatan jujur:
   mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
 - **Bukti:** ledger nilai + sumber + waktu + link, kotak ketidaksepakatan
   sumber (RPC menang untuk otoritas), rincian skor, sumber kedua GoPlus
-  (otoritas + metadata, tanpa field honeypot), dan 3 lapis pemeriksaan
+  (otoritas + metadata, tanpa field honeypot), dan 4 lapis pemeriksaan
   honeypot mode live: simulasi jual (eksekusi simulasi, bukan kuote),
-  fee transfer, dan riwayat jual pool.
+  fee transfer, riwayat jual pool, dan kontrol transfer (ekstensi
+  on-chain: hook/delegasi/jeda/non-transferable).
 - **Lihat di platform lain:** di memo dan layar konfirmasi, tautan langsung ke
   halaman koinnya di DexScreener dan Birdeye (tab baru). Tautan diberi label
   jujur: bukan data trending milik aplikasi.
@@ -244,7 +245,7 @@ jalan.
    (`is_honeypot` umumnya `unknown`; megafilter `no_honeypot` tidak didukung
    untuk Solana). Endpoint Solana GoPlus juga **tidak punya field honeypot**
    — ia hanya memberi flag otoritas/metadata. Karena itu mode live memakai
-   **3 lapis pemeriksaan, semuanya best-effort dan tidak mengubah skor**:
+   **4 lapis pemeriksaan, semuanya best-effort dan tidak mengubah skor**:
    (a) **simulasi jual** — transaksi jual dari Jupiter Ultra atas nama
    holder asli dieksekusi simulasi di RPC (`simulateTransaction`,
    `sigVerify: false`): tanpa kunci, tanpa tanda tangan, tanpa broadcast;
@@ -252,7 +253,10 @@ jalan.
    bila satu holder tidak bisa dipakai (mis. saldo SOL kurang untuk fee),
    dicoba holder berikutnya; (b) **fee transfer** Token-2022 dari
    RugCheck/RPC; (c) **riwayat jual pool** dari endpoint publik
-   GeckoTerminal. Simulasi yang berhasil hanya membuktikan token bisa
+   GeckoTerminal; (d) **kontrol transfer** — ekstensi on-chain yang bisa
+   memblokir jual (transfer hook, delegasi permanen, pausable,
+   non-transferable) dari ekstensi RPC + RugCheck + GoPlus; token SPL
+   klasik tidak punya ekstensi dari konstruksinya. Simulasi yang berhasil hanya membuktikan token bisa
    dijual saat pemeriksaan itu, untuk jumlah yang diuji — aturan masih
    bisa diubah pemilik sesudahnya. Simulasi yang gagal atau tidak dapat
    dijalankan **bukan vonis honeypot**. Aplikasi tidak pernah mengklaim
