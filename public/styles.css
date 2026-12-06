@@ -124,6 +124,12 @@ input[type=number]:focus{border-color:var(--grad2)}
 .evx .det{display:none;margin-top:6px;font-size:13px;line-height:19px;color:var(--muted)}
 .evx.open .det{display:block}
 .evx.open .chev{transform:rotate(180deg);display:inline-block}
+/* Baris bukti + tombol Trading di sampingnya */
+.evrow2{display:flex;gap:8px;align-items:stretch;margin-top:8px}
+.evrow2 .evx{flex:1;margin-top:0}
+.evrow2 .bukti-tag{margin-left:auto;color:var(--muted);flex:none;font-size:12.5px;font-weight:700;white-space:nowrap}
+.evrow2 .chev{margin-left:4px}
+.trade-btn{flex:none;align-self:center;font-size:13px;font-weight:700;padding:8px 12px;border-radius:999px;border:1px solid var(--border);color:var(--text);text-decoration:none;white-space:nowrap}
 .why{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(74,222,128,.10);border:1px solid var(--border);font-size:14px;line-height:20px}
 .conflict{margin-top:12px;border:1px solid rgba(251,191,36,.45);background:rgba(251,191,36,.08);border-radius:12px;padding:11px 12px;font-size:13.5px;line-height:1.6}
 /* peringatan */

@@ -171,13 +171,14 @@ function renderChart(check) {
 }
 
 function evidencePreviewHTML(check) {
+  const tradeUrl = 'https://dexscreener.com/solana/' + esc(check.token.address);
   const rows = (check.evidence || []).map((e, i) => {
     const det = esc(e.source) + ' · ' + esc(e.time)
       + (e.status === 'failed' ? '<br>Tidak tersedia / gagal' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
-    return '<button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(e.label) + ':</b> ' + esc(e.value) + '</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button>';
+    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(e.label) + ':</b> ' + esc(e.value) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
   }).join('');
-  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk baris untuk melihat sumbernya. Ledger lengkap ada di “Lihat bukti”.</p>' + rows + '</div>';
+  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk melihat sumbernya. Tombol Trading membuka halaman trading token ini di DexScreener (tab baru, di luar aplikasi). Ledger lengkap ada di “Lihat bukti”.</p>' + rows + '</div>';
 }
 
 function memoHTML(check) {

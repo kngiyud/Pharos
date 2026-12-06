@@ -256,7 +256,10 @@ jalan.
    GeckoTerminal; (d) **kontrol transfer** — ekstensi on-chain yang bisa
    memblokir jual (transfer hook, delegasi permanen, pausable,
    non-transferable) dari ekstensi RPC + RugCheck + GoPlus; token SPL
-   klasik tidak punya ekstensi dari konstruksinya. Simulasi yang berhasil hanya membuktikan token bisa
+   klasik tidak punya ekstensi dari konstruksinya. Baris bukti ringkas di
+   memo berupa tombol **Bukti** (ketuk untuk detail sumber) dengan tombol
+   **Trading** di sampingnya (tautan luar ke halaman token di DexScreener,
+   tab baru; aplikasi sendiri tidak trading). Simulasi yang berhasil hanya membuktikan token bisa
    dijual saat pemeriksaan itu, untuk jumlah yang diuji — aturan masih
    bisa diubah pemilik sesudahnya. Simulasi yang gagal atau tidak dapat
    dijalankan **bukan vonis honeypot**. Aplikasi tidak pernah mengklaim
