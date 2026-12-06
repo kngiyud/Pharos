@@ -41,6 +41,20 @@ function verdictBadge(v) {
   return '<span class="badge ' + v + '">' + VERDICT_LABEL[v] + '</span>';
 }
 
+/* Wajah Leni (maskot, tanpa mulut semua). Sumber: ~/workspace/longtail/leni-v4c-mint.svg
+   (netral), leni-c-senang-nomulut.svg, leni-c-khawatir-lirik.svg, leni-c-serius-tegak.svg.
+   Disematkan inline agar animasi mata (CSS) bisa menjangkaunya; nol request tambahan. */
+const LENI = {
+  base: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="lgB" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#14B8A6"/></linearGradient><radialGradient id="hlB" cx="0.35" cy="0.28" r="0.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="76" fill="url(#lgB)"/><circle cx="100" cy="100" r="76" fill="url(#hlB)"/><g class="leni-eyes"><rect x="62" y="76" width="24" height="56" rx="12" fill="#060F0A" transform="rotate(26 74 104)"/><rect x="114" y="76" width="24" height="56" rx="12" fill="#060F0A" transform="rotate(26 126 104)"/></g></svg>',
+  senang: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="lgS" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#14B8A6"/></linearGradient><radialGradient id="hlS" cx="0.35" cy="0.28" r="0.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="76" fill="url(#lgS)"/><circle cx="100" cy="100" r="76" fill="url(#hlS)"/><g class="leni-eyes"><path d="M58 108 Q74 86 90 108" stroke="#060F0A" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M110 108 Q126 86 142 108" stroke="#060F0A" stroke-width="8" fill="none" stroke-linecap="round"/></g></svg>',
+  lirik: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="lgL" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#14B8A6"/></linearGradient><radialGradient id="hlL" cx="0.35" cy="0.28" r="0.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="76" fill="url(#lgL)"/><circle cx="100" cy="100" r="76" fill="url(#hlL)"/><g transform="translate(22,2)"><g class="leni-eyes"><rect x="62" y="78" width="22" height="52" rx="11" fill="#060F0A" transform="rotate(18 73 104)"/><rect x="112" y="78" width="22" height="52" rx="11" fill="#060F0A" transform="rotate(18 123 104)"/></g></g></svg>',
+  tegak: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><defs><linearGradient id="lgT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4ADE80"/><stop offset="1" stop-color="#14B8A6"/></linearGradient><radialGradient id="hlT" cx="0.35" cy="0.28" r="0.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.45"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient></defs><circle cx="100" cy="100" r="76" fill="url(#lgT)"/><circle cx="100" cy="100" r="76" fill="url(#hlT)"/><g class="leni-eyes"><rect x="62" y="76" width="24" height="56" rx="12" fill="#060F0A"/><rect x="114" y="76" width="24" height="56" rx="12" fill="#060F0A"/></g></svg>',
+};
+
+function leniFace(v) {
+  return { LOW: LENI.senang, WATCH: LENI.lirik, HIGH: LENI.tegak }[v] || LENI.base;
+}
+
 function statRows(check) {
   const s = check.signals;
   const link = (url) => url ? '<a class="src" href="' + esc(url) + '" target="_blank" rel="noopener">Lihat sumber ↗</a>' : '';
@@ -76,7 +90,7 @@ function memoHTML(check) {
   const t = check.token;
   return '<div class="glass-hero"><div class="glass-hero__refract"></div><div class="glass-hero__tint"></div><div class="glass-hero__specular"></div>'
     + '<div class="glass-hero__content">'
-    + verdictBadge(check.verdict) + modeTag(check.recorded)
+    + '<div class="memo-mascot"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span><div>' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</div></div>'
     + '<h2 style="margin-top:8px">' + esc(t.name) + ' <span class="muted">(' + esc(t.symbol) + ')</span></h2>'
     + '<div class="addr">' + esc(t.address) + '</div>'
     + '<div class="sub2 small">Pool ' + esc(t.dex || 'Solana') + ' · diperiksa ' + esc(check.fetchedAtLabel) + '</div>'
@@ -210,7 +224,7 @@ function renderHome() {
     + '<p class="lead">Tempel alamat mint, link pool, atau nama token. Agen memeriksa likuiditas, holder, otoritas mint, dan harga — lalu menulis memo berbahasa sederhana.</p>'
     + (state.status && state.status.mode === 'demo'
       ? '<div class="note" style="margin-top:12px">Mode demo: data contoh yang ditandai Recorded. Isi COINGECKO_API_KEY di .env untuk data live.</div>' : '')
-    + '<div class="bubble agent">Halo, Kang. Token apa yang mau diperiksa hari ini? Tempel alamatnya, atau tulis nama/tickernya — aku carikan calonnya dulu, tidak langsung menebak.</div>'
+    + '<div class="mascot-row"><span class="mascot" aria-hidden="true">' + LENI.base + '</span><div class="bubble agent">Halo, Kang. Token apa yang mau diperiksa hari ini? Tempel alamatnya, atau tulis nama/tickernya — aku carikan calonnya dulu, tidak langsung menebak.</div></div>'
     + '<form id="qForm" class="chat-input"><input type="text" id="qInput" placeholder="Alamat mint / link / nama token…" autocomplete="off"><button type="submit">Cek</button></form>'
     + '<div><button class="pill-btn" data-chip="Bonk">Contoh: Bonk</button><button class="pill-btn" data-chip="Jupiter">Contoh: Jupiter</button><button class="pill-btn" data-chip="XYZ">Contoh: XYZ</button></div>'
     + (last ? '<div class="card"><h3>Pemeriksaan terakhir</h3><p style="margin-top:6px">' + esc(last.token.name) + ' ' + verdictBadge(last.verdict) + modeTag(last.recorded) + '</p><a class="grad-btn" href="#/memo">Lihat memo</a></div>' : '')

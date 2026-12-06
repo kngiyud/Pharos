@@ -167,6 +167,9 @@ Catatan jujur:
   masing-masing berlink sumber, kesimpulan 2–3 kalimat, framing uang
   (Rp100 ribu) hanya bila data harga ada, baris "yang tidak bisa diperiksa",
   footer atribusi.
+- **Maskot Leni:** wajah Leni (tanpa mulut) di sapaan beranda (netral) dan
+  di memo (ekspresi mengikuti verdict: senang / lirik / tegak), dengan animasi
+  mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
 - **Bukti:** ledger nilai + sumber + waktu + link, kotak ketidaksepakatan
   sumber (RPC menang untuk otoritas), rincian skor, dan simulasi jual.
 - **Jelaskan:** penulisan ulang sederhana + analogi dari template.
