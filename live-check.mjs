@@ -15,7 +15,7 @@ export function mapAuthority(v) {
   return 'unknown';
 }
 
-export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades }, atLabel) {
+export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades, chart }, atLabel) {
   const ia = info?.data?.attributes || null;
   const ta = tokenData?.data?.attributes || null;
   const evidence = [];
@@ -258,13 +258,14 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     recorded: false,
     token: {
       address: mint, name, symbol, decimals: ia?.decimals ?? null,
+      imageUrl: ia?.image_url || ia?.image?.small || null,
       gtVerified: ia?.gt_verified ?? null, gtScore: ia?.gt_score ?? null,
       poolAddress, dex: poolDex,
     },
     signals, verdict, score, breakdown, capped,
     conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
     moneyFraming: buildMoneyFraming(priceChange24h),
-    unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null,
+    unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null, chart: chart ?? null,
     pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
     price: { usd: priceUsd, change24h: priceChange24h },
     fetchedAt: new Date().toISOString(),

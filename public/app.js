@@ -106,17 +106,101 @@ function platformLinksHTML(check) {
     + '</div></div>';
 }
 
+// Grafik harga gaya laporan: SVG dari OHLCV, chip timeframe, ketuk titik.
+let chartTf = 'hour';
+let chartSel = -1;
+let evOpen = -1;
+
+function chartPoints(check) {
+  const c = check.chart;
+  if (!c) return [];
+  return chartTf === 'day' ? (c.day || []) : (c.hour || []);
+}
+
+function chartSVG(check) {
+  const data = chartPoints(check);
+  const W = 320, H = 110, P = 8;
+  if (data.length < 2) return '';
+  const vals = data.map((d) => d[1]);
+  let mn = Math.min(...vals), mx = Math.max(...vals);
+  if (mn === mx) { mn *= 0.99; mx *= 1.01; }
+  const pad = (mx - mn) * 0.15; mn -= pad; mx += pad;
+  const X = (i) => P + i * (W - 2 * P) / (data.length - 1);
+  const Y = (v) => H - P - (v - mn) / (mx - mn) * (H - 2 * P);
+  const line = data.map((d, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(d[1]).toFixed(1)).join(' ');
+  const area = line + ' L' + X(data.length - 1).toFixed(1) + ' ' + (H - P) + ' L' + X(0).toFixed(1) + ' ' + (H - P) + ' Z';
+  const up = data[data.length - 1][1] >= data[0][1];
+  const col = up ? '#4ADE80' : '#F87171';
+  const dots = data.map((d, i) => {
+    const sel = chartSel === i;
+    return '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(d[1]).toFixed(1) + '" r="' + (sel ? 5 : 2.5) + '" fill="' + (sel ? '#fff' : col) + '" stroke="' + col + '" stroke-width="1.5"/>'
+      + '<circle data-pt="' + i + '" cx="' + X(i).toFixed(1) + '" cy="' + Y(d[1]).toFixed(1) + '" r="11" fill="transparent" style="cursor:pointer"><title>' + esc(d[0]) + ' · ' + esc(fmtPrice(d[1])) + '</title></circle>';
+  }).join('');
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" role="img" aria-label="Grafik harga"><defs><linearGradient id="agm" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + col + '" stop-opacity="0.35"/><stop offset="1" stop-color="' + col + '" stop-opacity="0"/></linearGradient></defs>'
+    + '<path d="' + area + '" fill="url(#agm)"/><path d="' + line + '" fill="none" stroke="' + col + '" stroke-width="2" stroke-linejoin="round"/>' + dots + '</svg>';
+}
+
+function chartCap(check) {
+  const data = chartPoints(check);
+  if (!data.length) return '';
+  const i = (chartSel >= 0 && chartSel < data.length) ? chartSel : data.length - 1;
+  const chg = (data[data.length - 1][1] / data[0][1] - 1) * 100;
+  const per = chartTf === 'hour' ? '24 jam' : '7 hari';
+  return '<b>' + esc(data[i][0]) + ' WIB · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', ',') + '%';
+}
+
+function chartHTML(check) {
+  const data = chartPoints(check);
+  if (!data.length) {
+    return '<div class="card"><h3>Grafik harga</h3><p class="small muted" style="margin-top:6px">Chart tidak tersedia ' + (check.recorded ? 'di mode demo.' : '— sumber tidak menjawab saat pemeriksaan ini.') + '</p></div>';
+  }
+  const poolAddr = check.pool && check.pool.address;
+  return '<div class="card"><h3>Grafik harga</h3>'
+    + '<div class="tfrow"><button class="tf' + (chartTf === 'hour' ? ' on' : '') + '" data-tf="hour">24 jam</button><button class="tf' + (chartTf === 'day' ? ' on' : '') + '" data-tf="day">7 hari</button></div>'
+    + '<div class="chartbox"><div id="chartBox">' + chartSVG(check) + '</div><div class="chartcap" id="chartCap">' + chartCap(check) + '</div></div>'
+    + '<div class="chartnote">Diperiksa ' + esc(check.fetchedAtLabel) + (poolAddr ? ' · <a href="https://www.geckoterminal.com/solana/pools/' + esc(poolAddr) + '" target="_blank" rel="noopener">Chart live ↗</a>' : '') + '</div></div>';
+}
+
+function renderChart(check) {
+  const box = $('#chartBox');
+  if (box) box.innerHTML = chartSVG(check);
+  const cap = $('#chartCap');
+  if (cap) cap.innerHTML = chartCap(check);
+  view.querySelectorAll('[data-tf]').forEach((b) => b.classList.toggle('on', b.dataset.tf === chartTf));
+  view.querySelectorAll('[data-pt]').forEach((c) => { c.onclick = () => { chartSel = Number(c.dataset.pt); renderChart(check); }; });
+}
+
+function evidencePreviewHTML(check) {
+  const rows = (check.evidence || []).map((e, i) => {
+    const det = esc(e.source) + ' · ' + esc(e.time)
+      + (e.status === 'failed' ? '<br>Tidak tersedia / gagal' : '')
+      + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
+    return '<button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(e.label) + ':</b> ' + esc(e.value) + '</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button>';
+  }).join('');
+  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk baris untuk melihat sumbernya. Ledger lengkap ada di “Lihat bukti”.</p>' + rows + '</div>';
+}
+
 function memoHTML(check) {
   const t = check.token;
+  const initial = esc((t.symbol || t.name || '?').slice(0, 1));
+  const logo = t.imageUrl
+    ? '<span class="memo-logo">' + initial + '<img src="' + esc(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
+    : '<span class="memo-logo">' + initial + '</span>';
+  const barColor = check.score <= 19 ? 'linear-gradient(90deg,#4ADE80,#14B8A6)' : (check.score <= 54 ? 'linear-gradient(90deg,#FBBF24,#F59E0B)' : '#F87171');
   return '<div class="glass-hero"><div class="glass-hero__refract"></div><div class="glass-hero__tint"></div><div class="glass-hero__specular"></div>'
     + '<div class="glass-hero__content">'
-    + '<div class="memo-mascot"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span><div>' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</div></div>'
-    + '<h2 style="margin-top:8px">' + esc(t.name) + ' <span class="muted">(' + esc(t.symbol) + ')</span></h2>'
+    + '<div class="memo-hero">' + logo
+    + '<div><div style="font-weight:800;font-size:17px">' + esc(t.name) + ' <span class="muted">(' + esc(t.symbol) + ')</span></div>'
+    + verdictBadge(check.verdict) + ' <span class="muted small">skor ' + check.score + '/100</span> ' + modeTag(check.recorded) + '</div>'
+    + '<span class="memo-leni"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span></span></div>'
+    + '<div class="scorebar"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + barColor + '"></i></div>'
     + '<div class="addr">' + esc(t.address) + '</div>'
     + '<div class="sub2 small">Pool ' + esc(t.dex || 'Solana') + ' · diperiksa ' + esc(check.fetchedAtLabel) + '</div>'
     + statRows(check)
-    + '<p style="margin-top:12px;font-size:14px;line-height:1.6">' + esc(check.conclusion) + '</p>'
     + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
+    + chartHTML(check)
+    + evidencePreviewHTML(check)
+    + '<div class="why">' + esc(check.conclusion) + '</div>'
     + unknownBlock(check)
     + '</div></div>'
     + conflictBlock(check)
@@ -373,7 +457,11 @@ async function loadThresholdCard(check) {
 function renderMemo() {
   const check = state.currentCheck;
   if (!check) { location.hash = '#/'; return; }
+  chartTf = 'hour'; chartSel = -1; evOpen = -1;
   view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check) + thresholdCardHTML(check);
+  view.querySelectorAll('[data-tf]').forEach((b) => { b.onclick = () => { chartTf = b.dataset.tf; chartSel = -1; renderChart(check); }; });
+  renderChart(check);
+  view.querySelectorAll('[data-ev]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.ev); evOpen = evOpen === i ? -1 : i; view.querySelectorAll('[data-ev]').forEach((x) => x.classList.toggle('open', Number(x.dataset.ev) === evOpen)); }; });
   $('#btnWatch').onclick = async () => {
     try {
       const r = await api('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address }) });

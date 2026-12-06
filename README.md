@@ -199,11 +199,14 @@ Catatan jujur:
   "Ya, token ini" / "Bukan, cari lagi". Token tak terindeks/bonding-curve
   dinyatakan batasnya (status "tidak ada hasil").
 - **Layar bekerja 5 langkah**, masing-masing dengan ringkasan + link data.
-- **Memo:** badge verdict, nama + alamat lengkap, tepat 4 statistik berurutan
-  tetap (Likuiditas USD · 10 holder terbesar % · Otoritas mint · Harga 24 jam %)
-  masing-masing berlink sumber, kesimpulan 2–3 kalimat, framing uang
-  (Rp100 ribu) hanya bila data harga ada, baris "yang tidak bisa diperiksa",
-  footer atribusi.
+- **Memo (gaya laporan):** logo koin (dari CoinGecko, huruf awal bila tidak
+  ada), badge verdict + skor/100 + batang skor, nama + alamat lengkap,
+  tepat 4 statistik berurutan tetap (Likuiditas USD · 10 holder terbesar % ·
+  Otoritas mint · Harga 24 jam %) masing-masing berlink sumber, framing uang
+  (Rp100 ribu) hanya bila data harga ada, grafik harga 24 jam/7 hari (mode
+  live, best-effort), baris bukti ringkas yang bisa dibuka (ledger lengkap
+  tetap di layar Bukti), kesimpulan 2–3 kalimat, baris "yang tidak bisa
+  diperiksa", footer atribusi. Leni tetap di memo, ekspresi mengikuti verdict.
 - **Maskot Leni:** wajah Leni (tanpa mulut) di sapaan beranda (netral) dan
   di memo (ekspresi mengikuti verdict: senang / lirik / tegak), dengan animasi
   mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
@@ -284,6 +287,9 @@ jalan.
 8. **Telegram/Discord sengaja tidak dibuat** — Kang mencoret Telegram
    6 Des 2026. Peringatan hanya di dalam aplikasi; pantauan berhenti bila
    aplikasi dimatikan. Tidak ada data yang dikirim ke Discord.
+9. **Grafik harga (mode live)** dari OHLCV CoinGecko Pro per pool,
+   best-effort; bila tidak menjawab, memo menulis "tidak tersedia" dengan
+   jujur. Mode demo tidak punya chart. Grafik bukan rekomendasi.
 9. **Tautan platform (diperiksa 7 Des 2026).** DexScreener memakai pola
    `dexscreener.com/solana/<mint>` — benar; dari VM halaman ini kena tembok
    bot Cloudflare, jadi tampilan akhirnya tetap perlu dicek di browser HP.

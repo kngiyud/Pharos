@@ -189,8 +189,36 @@ async function simulateSell(mint, holders, decimals) {
   }
 }
 
-async function poolTrades(poolAddress) {
-  // Riwayat jual pool dari endpoint publik GeckoTerminal (tanpa kunci).
+async function ohlcvFetch(poolAddress) {
+  // Chart harga dari CoinGecko Pro (OHLCV pool, kunci Analyst yang sama,
+  // server-side). Best-effort: gagal = null, memo menulis "tidak tersedia"
+  // dengan jujur. Daftar API datang terbaru-dulu — diurutkan menaik.
+  // Tidak pernah melempar.
+  if (!poolAddress) return null;
+  try {
+    const [h, d] = await Promise.all([
+      cgGet(`/onchain/networks/solana/pools/${poolAddress}/ohlcv/hour`, { aggregate: 1, limit: 24, currency: 'usd', token: 'base' }),
+      cgGet(`/onchain/networks/solana/pools/${poolAddress}/ohlcv/day`, { aggregate: 1, limit: 7, currency: 'usd', token: 'base' }),
+    ]);
+    const pick = (r, fmt) => {
+      const list = r?.ok ? r.json?.data?.attributes?.ohlcv_list : null;
+      if (!Array.isArray(list) || !list.length) return null;
+      const pts = list
+        .map(([ts, , , , close]) => [ts, fmt(ts), close])
+        .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[2]));
+      pts.sort((a, b) => a[0] - b[0]);
+      return pts.map(([, label, close]) => [label, close]);
+    };
+    const hour = pick(h, (ts) => new Date(ts * 1000).toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':'));
+    const day = pick(d, (ts) => new Date(ts * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }));
+    if (!hour?.length && !day?.length) return null;
+    return { hour: hour || [], day: day || [] };
+  } catch {
+    return null;
+  }
+}
+
+async function poolTrades(poolAddress) {  // Riwayat jual pool dari endpoint publik GeckoTerminal (tanpa kunci).
   // null = tidak ada pool; {failed:true} = endpoint tidak menjawab.
   if (!poolAddress) return null;
   try {
@@ -248,9 +276,10 @@ async function liveCheck(mint, opts = {}) {
   const holders = topHolders?.attributes?.holders ?? null;
   const decimals = info?.data?.attributes?.decimals ?? null;
   const poolAddress = pool ? (pool.id || '').replace(/^solana_/, '') : null;
-  const [sellSim, trades] = await Promise.all([
+  const [sellSim, trades, chart] = await Promise.all([
     opts.withSimulation === false ? null : simulateSell(mint, holders, decimals),
     poolTrades(poolAddress),
+    ohlcvFetch(poolAddress),
   ]);
 
   // Token tidak terindeks sama sekali -> tidak ada hasil. Tapi bila RPC
@@ -259,7 +288,7 @@ async function liveCheck(mint, opts = {}) {
   const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug && !goplus;
   if (nothingFound) return null;
 
-  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus, sellSim, trades }, nowLabel());
+  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus, sellSim, trades, chart }, nowLabel());
 }
 
 async function runCheck(mint, opts = {}) {
