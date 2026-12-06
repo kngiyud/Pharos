@@ -455,11 +455,44 @@ async function loadThresholdCard(check) {
   };
 }
 
+function memoFootHTML() {
+  return '<div class="card" id="memoFoot"><h3>Riwayat & pengingat</h3><p class="small muted" style="margin-top:4px"><span class="spin"></span> Memuat…</p></div>';
+}
+
+async function loadMemoFoot(check) {
+  const el = $('#memoFoot');
+  if (!el) return;
+  const addr = check.token.address;
+  let hist = null, watch = null, mine = null;
+  try {
+    const [h, w] = await Promise.all([api('/api/history'), api('/api/watch')]);
+    hist = (h.history || []).find((x) => x.address === addr) || null;
+    watch = (w.watch || []).find((x) => x.address === addr) || null;
+    mine = (w.alerts || []).filter((a) => a.address === addr);
+    state.alerts = w.alerts || state.alerts; updateAlertBadge();
+  } catch {
+    el.innerHTML = '<h3>Riwayat & pengingat</h3><p class="small muted" style="margin-top:4px">Tidak bisa dimuat saat ini.</p>';
+    return;
+  }
+  const unread = (mine || []).filter((a) => !a.read).length;
+  const histVal = hist
+    ? 'Terakhir ' + hist.checkedAtLabel + ' · skor ' + hist.score + (hist.changes && hist.changes.length ? ' · ' + hist.changes.length + ' perubahan' : '')
+    : 'Pemeriksaan ini yang pertama';
+  const watchVal = watch
+    ? 'Dipantau tiap 15 menit' + (typeof watch.thresholdUsd === 'number' ? ' · ambang ' + fmtPrice(watch.thresholdUsd) : ' · tanpa ambang')
+    : 'Belum dipantau';
+  const alertVal = unread > 0 ? unread + ' belum dibaca' : 'Tidak ada yang belum dibaca';
+  el.innerHTML = '<h3>Riwayat & pengingat</h3>'
+    + '<a class="footrow" href="#/riwayat"><span class="fl">Riwayat</span><span class="fv">' + esc(histVal) + ' ›</span></a>'
+    + '<a class="footrow" href="#/pantau"><span class="fl">Pengingat</span><span class="fv">' + esc(watchVal) + ' ›</span></a>'
+    + '<a class="footrow" href="#/peringatan"><span class="fl">Peringatan</span><span class="fv">' + esc(alertVal) + ' ›</span></a>';
+}
+
 function renderMemo() {
   const check = state.currentCheck;
   if (!check) { location.hash = '#/'; return; }
   chartTf = 'hour'; chartSel = -1; evOpen = -1;
-  view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check) + thresholdCardHTML(check);
+  view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check) + thresholdCardHTML(check) + memoFootHTML();
   view.querySelectorAll('[data-tf]').forEach((b) => { b.onclick = () => { chartTf = b.dataset.tf; chartSel = -1; renderChart(check); }; });
   renderChart(check);
   view.querySelectorAll('[data-ev]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.ev); evOpen = evOpen === i ? -1 : i; view.querySelectorAll('[data-ev]').forEach((x) => x.classList.toggle('open', Number(x.dataset.ev) === evOpen)); }; });
@@ -472,6 +505,7 @@ function renderMemo() {
   };
   $('#btnRecheck').onclick = () => goWorking(check.token.address);
   loadThresholdCard(check);
+  loadMemoFoot(check);
 }
 
 function renderEvidence() {

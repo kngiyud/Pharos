@@ -206,7 +206,9 @@ Catatan jujur:
   (Rp100 ribu) hanya bila data harga ada, grafik harga 24 jam/7 hari (mode
   live, best-effort), baris bukti ringkas yang bisa dibuka (ledger lengkap
   tetap di layar Bukti), kesimpulan 2–3 kalimat, baris "yang tidak bisa
-  diperiksa", footer atribusi. Leni tetap di memo, ekspresi mengikuti verdict.
+  diperiksa", 3 baris bawah "Riwayat & pengingat" (riwayat pemeriksaan
+  token ini, status pantauan + ambang, peringatan belum dibaca —
+  masing-masing tautan ke layarnya), footer atribusi. Leni tetap di memo, ekspresi mengikuti verdict.
 - **Maskot Leni:** wajah Leni (tanpa mulut) di sapaan beranda (netral) dan
   di memo (ekspresi mengikuti verdict: senang / lirik / tegak), dengan animasi
   mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
