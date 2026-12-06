@@ -5,6 +5,8 @@ const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtUSD = (n) => n === null || n === undefined ? '—' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+// Pangsa statis (bukan perubahan): tanpa tanda '+'.
+const fmtShare = (n) => n === null || n === undefined ? '—' : Number(n).toFixed(1).replace('.', ',') + '%';
 // Harga per token bisa sangat kecil: tampilkan angka berarti, bukan $0.
 const fmtPrice = (n) => {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
@@ -73,7 +75,7 @@ function statRows(check) {
   const mintWarn = s.mintAuthority === 'active';
   return '<div class="rows">'
     + '<div class="row"><span class="rl">Likuiditas USD</span><span class="rv">' + fmtUSD(s.liquidityUsd) + link(evUrl('Likuiditas pool')) + '</span></div>'
-    + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtPct(s.top10Pct) + link(evUrl('10 holder terbesar')) + '</span></div>'
+    + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtShare(s.top10Pct) + link(evUrl('10 holder terbesar')) + '</span></div>'
     + '<div class="row"><span class="rl">Otoritas mint</span><span class="rv">' + (mintWarn ? '<span class="warn">' + AUTHORITY_LABEL[s.mintAuthority] + '</span>' : AUTHORITY_LABEL[s.mintAuthority]) + link(evUrl('Otoritas mint')) + '</span></div>'
     + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(s.priceChange24h) + link(evUrl('Harga 24 jam')) + '</span></div>'
     + '</div>';
@@ -87,11 +89,13 @@ function unknownBlock(check) {
 
 function conflictBlock(check) {
   if (!check.conflict) return '';
-  const c = check.conflict;
-  const field = c.field === 'mintAuthority' ? 'otoritas mint' : 'otoritas freeze';
-  return '<div class="conflict"><b>Sumber tidak sepakat soal ' + field + '.</b><br>'
-    + 'CoinGecko: ' + esc(c.coingecko) + ' · Solana RPC: ' + esc(c.rpc)
-    + '. Agen memakai RPC sebagai otoritas. Periksa ulang sebelum memutuskan.</div>';
+  const list = Array.isArray(check.conflict) ? check.conflict : [check.conflict];
+  return list.map((c) => {
+    const field = c.field === 'mintAuthority' ? 'otoritas mint' : 'otoritas freeze';
+    return '<div class="conflict"><b>Sumber tidak sepakat soal ' + field + '.</b><br>'
+      + 'CoinGecko: ' + esc(c.coingecko) + ' · Solana RPC: ' + esc(c.rpc)
+      + '. Agen memakai RPC sebagai otoritas. Periksa ulang sebelum memutuskan.</div>';
+  }).join('');
 }
 
 // Tautan langsung ke halaman koin ini di platform lain. Bukan data trending
@@ -125,6 +129,9 @@ function chartSVG(check) {
   let mn = Math.min(...vals), mx = Math.max(...vals);
   if (mn === mx) { mn *= 0.99; mx *= 1.01; }
   const pad = (mx - mn) * 0.15; mn -= pad; mx += pad;
+  // Semua titik 0: rentang tetap 0 setelah padding — beri rentang semu agar
+  // tidak membagi nol (garis datar di tengah).
+  if (mx === mn) { mn -= 1; mx += 1; }
   const X = (i) => P + i * (W - 2 * P) / (data.length - 1);
   const Y = (v) => H - P - (v - mn) / (mx - mn) * (H - 2 * P);
   const line = data.map((d, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(d[1]).toFixed(1)).join(' ');
@@ -144,9 +151,14 @@ function chartCap(check) {
   const data = chartPoints(check);
   if (!data.length) return '';
   const i = (chartSel >= 0 && chartSel < data.length) ? chartSel : data.length - 1;
-  const chg = (data[data.length - 1][1] / data[0][1] - 1) * 100;
+  const first = data[0][1];
+  const last = data[data.length - 1][1];
   const per = chartTf === 'hour' ? '24 jam' : '7 hari';
-  return '<b>' + esc(data[i][0]) + ' WIB · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', ',') + '%';
+  // Harga pertama 0 / bukan angka: perubahan % tidak terdefinisi — tampilkan
+  // sebagai tidak tersedia, bukan Infinity/NaN.
+  const chg = (typeof first === 'number' && Number.isFinite(first) && first !== 0 && Number.isFinite(last)) ? (last / first - 1) * 100 : null;
+  const chgText = (chg === null || !Number.isFinite(chg)) ? 'perubahan tidak tersedia' : per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', ',') + '%';
+  return '<b>' + esc(data[i][0]) + ' WIB · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + chgText;
 }
 
 function chartHTML(check) {
@@ -257,6 +269,17 @@ const STEPS = [
   { label: 'Hitung verdict', sum: 'Rules deterministik + bobot yang dipublikasikan.' },
 ];
 
+// Baris evidence per langkah, dicari BERDASARKAN LABEL — urutan evidence
+// berubah bila baris opsional ada/tidak, jadi indeks tetap salah. Langkah
+// verdict tidak punya baris evidence: ringkasannya disintesis dari verdict.
+const STEP_EVIDENCE_LABELS = [
+  ['Likuiditas pool', 'Harga 24 jam'],
+  ['Otoritas mint', 'Otoritas freeze'],
+  ['10 holder terbesar'],
+  ['Honeypot', 'Skor RugCheck', 'GoPlus — bisa mint', 'GoPlus — suplemen', 'Fee transfer', 'Kontrol transfer'],
+  [],
+];
+
 function workingHTML(stepIdx, check) {
   let h = '<h1>Memeriksa token…</h1><p class="lead">Lima langkah. Setiap langkah membawa ringkasan + link datanya.</p><div class="card">';
   STEPS.forEach((s, i) => {
@@ -265,9 +288,14 @@ function workingHTML(stepIdx, check) {
     let sum = '';
     if (check) {
       const ev = check.evidence || [];
-      const map = [0, 2, 1, 6, 4];
-      const row = ev[map[i]];
-      sum = row ? '<div class="sum">' + esc(row.value) + ' — ' + esc(row.source) + (row.url ? ' · <a href="' + esc(row.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '') + '</div>' : '<div class="sum">' + esc(s.sum) + '</div>';
+      const row = STEP_EVIDENCE_LABELS[i].map((l) => ev.find((e) => e.label === l)).find(Boolean);
+      if (row) {
+        sum = '<div class="sum">' + esc(row.value) + ' — ' + esc(row.source) + (row.url ? ' · <a href="' + esc(row.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '') + '</div>';
+      } else if (i === 4) {
+        sum = '<div class="sum">Verdict ' + esc(VERDICT_LABEL[check.verdict] || check.verdict) + ' · skor ' + check.score + '</div>';
+      } else {
+        sum = '<div class="sum">' + esc(s.sum) + '</div>';
+      }
     }
     h += '<div class="step ' + cls + '"><span class="ic">' + icon + '</span><div><b>' + esc(s.label) + '</b><div class="sum">' + (sum || esc(s.sum)) + '</div></div></div>';
   });
@@ -520,7 +548,7 @@ function renderEvidence() {
     + '<div class="card"><h3>Ledger bukti</h3>' + rows + '</div>'
     + '<div class="card"><h3>Cara verdict dihitung</h3><div style="margin-top:6px">' + (breakdown || '<p class="small muted">Tidak ada faktor risiko yang terpicu — skor 0.</p>') + '</div>'
     + '<div class="kv"><span><b>Total skor</b></span><b>' + check.score + '</b></div>'
-    + '<p class="small muted" style="margin-top:8px">Batas: 0–19 RISIKO RENDAH, 20–54 WASPADA, 55+ RISIKO TINGGI. Bila ada cek inti yang gagal, verdict dibatasi di WASPADA. Bila semua cek inti gagal: TAK DIKETAHUI.' + (check.capped ? ' Verdict pemeriksaan ini dibatasi karena ada cek yang gagal.' : '') + '</p></div>'
+    + '<p class="small muted" style="margin-top:8px">Batas: 0–19 RISIKO RENDAH, 20–54 WASPADA, 55+ RISIKO TINGGI. Bila ada cek inti yang gagal (tidak semua), verdict selalu WASPADA — tidak pernah RISIKO RENDAH maupun RISIKO TINGGI dari data yang tidak lengkap. Bila semua cek inti gagal: TAK DIKETAHUI.' + (check.capped ? ' Verdict pemeriksaan ini dibatasi di WASPADA karena ada cek yang gagal.' : '') + (check.floored ? ' Verdict pemeriksaan ini dinaikkan ke WASPADA karena ada cek yang gagal.' : '') + '</p></div>'
     + '<div class="card" id="quoteCard"><h3>Simulasi jual</h3><p class="small muted">Meminta kuote Jupiter (hanya kuote, tanpa eksekusi)…</p></div>'
     + '<a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
   // Kuote Jupiter: best-effort, kegagalan dinyatakan jujur.
@@ -580,7 +608,7 @@ async function renderCompare() {
         + '<div class="addr">' + esc(it.address) + '</div>'
         + '<div class="rows">'
         + '<div class="row"><span class="rl">Likuiditas USD</span><span class="rv">' + fmtUSD(it.liquidityUsd) + '</span></div>'
-        + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtPct(it.top10Pct) + '</span></div>'
+        + '<div class="row"><span class="rl">10 holder terbesar</span><span class="rv">' + fmtShare(it.top10Pct) + '</span></div>'
         + '<div class="row"><span class="rl">Otoritas mint</span><span class="rv">' + AUTHORITY_LABEL[it.mintAuthority] + '</span></div>'
         + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(it.priceChange24h) + '</span></div>'
         + '</div><button class="ghost-btn btn-open" data-addr="' + esc(it.address) + '">Periksa token ini</button></div>').join('')
@@ -637,7 +665,7 @@ async function renderWatch() {
         return '<div class="card"><h3>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
         + '<div class="addr">' + esc(w.address) + '</div>'
         + '<p class="small muted" style="margin-top:6px">Terakhir diperiksa ' + esc(w.lastCheckedAtLabel) + ' · skor ' + w.score
-        + ' · likuiditas ' + fmtUSD(w.signals.liquidityUsd) + ' · 10 holder ' + fmtPct(w.signals.top10Pct) + '</p>'
+        + ' · likuiditas ' + fmtUSD(w.signals.liquidityUsd) + ' · 10 holder ' + fmtShare(w.signals.top10Pct) + '</p>'
         + '<p class="small muted">' + tStatus + '</p>'
         + '<form class="threshold-row" data-addr="' + esc(w.address) + '"><input type="number" step="any" min="0" inputmode="decimal" placeholder="Ambang USD, mis. 0.00002" value="' + (t !== null ? esc(String(t)) : '') + '"><button class="pill-btn" type="submit">Simpan ambang</button>' + (t !== null ? '<button class="pill-btn btn-clear" type="button">Hapus</button>' : '') + '</form>'
         + '<div class="grid2"><button class="pill btn-open" data-addr="' + esc(w.address) + '">Periksa</button><button class="pill btn-del" data-addr="' + esc(w.address) + '" style="color:var(--danger)">Berhenti pantau</button></div></div>';

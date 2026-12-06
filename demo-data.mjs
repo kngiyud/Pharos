@@ -84,7 +84,7 @@ DEMO_CHECKS[DEMO_MINT].evidence = [
 DEMO_CHECKS[BONK_MINT] = demoCheck({
   address: BONK_MINT,
   name: 'Bonk',
-  symbol: 'Bonk',
+  symbol: 'BONK',
   signals: {
     liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', freezeAuthority: 'revoked',
     priceChange24h: 10.8, poolAgeDays: 219, holderCount: 1015203, gtVerified: true,
@@ -144,7 +144,7 @@ DEMO_CHECKS[JUP_MINT].evidence = [
 export function demoCandidates(query) {
   const q = query.trim().toLowerCase();
   if (q.includes('bonk')) {
-    return [{ address: BONK_MINT, name: 'Bonk', symbol: 'Bonk', poolAgeDays: 219, liquidityUsd: 184912, holderCount: 1015203, gtVerified: true, note: 'Paling meyakinkan' }];
+    return [{ address: BONK_MINT, name: 'Bonk', symbol: 'BONK', poolAgeDays: 219, liquidityUsd: 184912, holderCount: 1015203, gtVerified: true, note: 'Paling meyakinkan' }];
   }
   if (q.includes('jup')) {
     return [{ address: JUP_MINT, name: 'Jupiter', symbol: 'JUP', poolAgeDays: 700, liquidityUsd: 52400000, holderCount: 812000, gtVerified: true, note: 'Paling meyakinkan' }];
@@ -179,7 +179,7 @@ export const DEMO_COMPARE = {
     { address: '5aBcD3eF6gHiJkLmNoPqRsTuVwXyZaBcDeFgHiJkLmN', name: 'Meme Beta', symbol: 'BETA', liquidityUsd: 1200000, top10Pct: 22, mintAuthority: 'revoked', priceChange24h: 3.2, verdict: 'LOW', score: 0, recorded: true },
   ],
   [BONK_MINT]: [
-    { address: BONK_MINT, name: 'Bonk', symbol: 'Bonk', liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', priceChange24h: 10.8, verdict: 'WATCH', score: 30, recorded: true },
+    { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', priceChange24h: 10.8, verdict: 'WATCH', score: 30, recorded: true },
     { address: '6gqaSuVPvpEkoYGb7GE1gouixhKDmYxUHdbgcqto4FNM', name: 'WIF (hasil pencarian)', symbol: 'WIF', liquidityUsd: 250794, top10Pct: 85.48, mintAuthority: 'revoked', priceChange24h: -99.99, verdict: 'HIGH', score: 55, recorded: true },
     { address: '6RLhPtPZGED9sdiwCKzhug6rej2tsL69rcPh4JHKK7cY', name: 'POPCAT', symbol: 'POPCAT', liquidityUsd: 212324065, top10Pct: 100, mintAuthority: 'revoked', priceChange24h: -0.07, verdict: 'WATCH', score: 30, recorded: true },
   ],
@@ -198,7 +198,7 @@ export const DEMO_HISTORY = [
     changes: [{ label: 'Verdict', before: 'WASPADA', after: 'RISIKO TINGGI', delta: '', direction: 'buruk' }],
   },
   {
-    address: BONK_MINT, name: 'Bonk', symbol: 'Bonk',
+    address: BONK_MINT, name: 'Bonk', symbol: 'BONK',
     verdict: 'WATCH', score: 30, checkedAt: '2026-12-05T21:12:00+07:00', checkedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true,
     signals: DEMO_CHECKS[BONK_MINT].signals,
     changes: [],
@@ -213,7 +213,7 @@ export const DEMO_HISTORY = [
 
 export const DEMO_WATCH = [
   { address: DEMO_MINT, name: 'Token Baru XYZ', symbol: 'XYZ', verdict: 'HIGH', score: 85, lastCheckedAt: DEMO_TIME, lastCheckedAtLabel: DEMO_TIME_LABEL, recorded: true, signals: DEMO_CHECKS[DEMO_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001234 },
-  { address: BONK_MINT, name: 'Bonk', symbol: 'Bonk', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001881 },
+  { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001881 },
 ];
 
 export const DEMO_ALERTS = [
