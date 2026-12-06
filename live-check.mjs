@@ -15,7 +15,7 @@ export function mapAuthority(v) {
   return 'unknown';
 }
 
-export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug }, atLabel) {
+export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData }, atLabel) {
   const ia = info?.data?.attributes || null;
   const ta = tokenData?.data?.attributes || null;
   const evidence = [];
@@ -161,6 +161,39 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     ev('Skor RugCheck', '—', 'RugCheck — suplemen (gagal dijangkau)', '', 'failed');
   }
 
+  // --- GoPlus (sumber kedua, suplemen): otoritas + metadata, BUKAN honeypot ---
+  // Endpoint Solana GoPlus tidak punya field honeypot; yang diberikannya adalah
+  // flag mintable/freezable/metadata-mutable/closable/transfer-hook. RPC tetap
+  // otoritatif untuk otoritas; GoPlus hanya pembanding independen. Bila tidak
+  // menjawab, statusnya unknown — tidak pernah ditebak.
+  const goplusUrl = `https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${mint}`;
+  const gpFlag = (o) => (o && o.status === '1' ? 'yes' : o && o.status === '0' ? 'no' : 'unknown');
+  let goplus = null;
+  if (goplusData && typeof goplusData === 'object') {
+    const trusted = goplusData.trusted_token;
+    goplus = {
+      status: 'ok',
+      mintable: gpFlag(goplusData.mintable),
+      freezable: gpFlag(goplusData.freezable),
+      closable: gpFlag(goplusData.closable),
+      metadataMutable: gpFlag(goplusData.metadata_mutable),
+      nonTransferable: goplusData.non_transferable === '1' ? 'yes' : goplusData.non_transferable === '0' ? 'no' : 'unknown',
+      transferHook: Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length > 0,
+      holderCount: goplusData.holder_count ? Number(goplusData.holder_count) : null,
+      trustedToken: trusted === 1 || trusted === '1' || trusted === true ? 'yes' : trusted === 0 || trusted === '0' || trusted === false ? 'no' : 'unknown',
+    };
+    const flagVal = (v, yesLabel, noLabel) => (v === 'yes' ? yesLabel : v === 'no' ? noLabel : 'Tidak diketahui');
+    ev('GoPlus — bisa mint', flagVal(goplus.mintable, 'Masih bisa mint', 'Tidak bisa mint'), 'GoPlus — token security (Solana)', goplusUrl, goplus.mintable === 'unknown' ? 'failed' : 'ok');
+    ev('GoPlus — bisa dibekukan', flagVal(goplus.freezable, 'Masih bisa dibekukan', 'Tidak bisa dibekukan'), 'GoPlus — token security (Solana)', goplusUrl, goplus.freezable === 'unknown' ? 'failed' : 'ok');
+    ev('GoPlus — metadata bisa diubah', flagVal(goplus.metadataMutable, 'Masih bisa diubah', 'Tidak bisa diubah'), 'GoPlus — token security (Solana)', goplusUrl, goplus.metadataMutable === 'unknown' ? 'failed' : 'ok');
+    if (goplus.transferHook) {
+      ev('GoPlus — transfer hook', 'Ada', 'GoPlus — token security (Solana)', goplusUrl);
+    }
+  } else {
+    goplus = { status: 'unavailable' };
+    ev('GoPlus — suplemen', 'Tidak menjawab', 'GoPlus — token security (Solana, gagal dijangkau)', '', 'failed');
+  }
+
   const signals = {
     liquidityUsd, top10Pct, mintAuthority, freezeAuthority,
     priceChange24h, poolAgeDays, holderCount,
@@ -172,6 +205,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   const unknownLines = [];
   if (honeypot === 'unknown') unknownLines.push('Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia sebagai bukti.');
   if (!rug || rug.score === undefined) unknownLines.push('Skor RugCheck: suplemen tidak menjawab saat pemeriksaan ini.');
+  if (!goplusData) unknownLines.push('GoPlus (sumber kedua untuk otoritas & metadata): tidak menjawab saat pemeriksaan ini.');
   if (creatorPct === null) unknownLines.push('Riwayat creator: tidak tersedia dari sumber yang dipakai agen.');
   if (failed.length > 0) unknownLines.push(`Cek yang gagal: ${failed.join(', ')} — angka yang hilang tidak dikarang, dan verdict tidak mengada-ada dari data yang tidak ada.`);
 
@@ -185,7 +219,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     signals, verdict, score, breakdown, capped,
     conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
     moneyFraming: buildMoneyFraming(priceChange24h),
-    unknownLines, conflict, evidence,
+    unknownLines, conflict, evidence, goplus,
     pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
     price: { usd: priceUsd, change24h: priceChange24h },
     fetchedAt: new Date().toISOString(),

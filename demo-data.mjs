@@ -78,6 +78,7 @@ DEMO_CHECKS[DEMO_MINT].evidence = [
   ev('Umur pool', '3 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
   ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'failed'),
   ev('Skor RugCheck', '—', 'RugCheck — suplemen (gagal dijangkau)', '', 'failed'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
 ];
 
 DEMO_CHECKS[BONK_MINT] = demoCheck({
@@ -107,6 +108,7 @@ DEMO_CHECKS[BONK_MINT].evidence = [
   ev('Harga 24 jam', '+10,8%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/bonk'),
   ev('Umur pool', '219 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
   ev('Bagian creator', '0,0%', 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/bonk'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
 ];
 
 DEMO_CHECKS[JUP_MINT] = demoCheck({
@@ -135,6 +137,7 @@ DEMO_CHECKS[JUP_MINT].evidence = [
   ev('Otoritas freeze', 'Dicabut', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + JUP_MINT),
   ev('Harga 24 jam', '+18,5%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/jupiter-exchange-solana'),
   ev('Umur pool', '992 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
 ];
 
 // Daftar calon untuk kueri nama/ticker di mode demo.
@@ -209,8 +212,8 @@ export const DEMO_HISTORY = [
 ];
 
 export const DEMO_WATCH = [
-  { address: DEMO_MINT, name: 'Token Baru XYZ', symbol: 'XYZ', verdict: 'HIGH', score: 85, lastCheckedAt: DEMO_TIME, lastCheckedAtLabel: DEMO_TIME_LABEL, recorded: true, signals: DEMO_CHECKS[DEMO_MINT].signals },
-  { address: BONK_MINT, name: 'Bonk', symbol: 'Bonk', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals },
+  { address: DEMO_MINT, name: 'Token Baru XYZ', symbol: 'XYZ', verdict: 'HIGH', score: 85, lastCheckedAt: DEMO_TIME, lastCheckedAtLabel: DEMO_TIME_LABEL, recorded: true, signals: DEMO_CHECKS[DEMO_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001234 },
+  { address: BONK_MINT, name: 'Bonk', symbol: 'Bonk', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001881 },
 ];
 
 export const DEMO_ALERTS = [

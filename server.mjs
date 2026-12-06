@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, VERDICT_LABELS,
+  computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, detectThresholdCross, VERDICT_LABELS,
 } from './verdict.mjs';
 import { parseLiveCheck, mapAuthority } from './live-check.mjs';
 import {
@@ -30,6 +30,15 @@ const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+// Harga per token bisa sangat kecil (mis. $0,0000188): tampilkan angka berarti,
+// bukan $0 hasil pembulatan fmtUSD.
+const fmtPrice = (n) => {
+  if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+  const v = Number(n);
+  if (v >= 1000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  if (v >= 1) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return '$' + v.toPrecision(3);
+};
 const nowLabel = () =>
   new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':') + ' WIB';
 
@@ -123,6 +132,15 @@ async function jupiterQuote(inputMint, amount) {
   return { ok: true, data: r.json };
 }
 
+async function goplusCheck(mint) {
+  // GoPlus token security Solana — tanpa kunci, best-effort. Endpoint ini
+  // TIDAK punya field honeypot; yang diberikannya adalah flag otoritas +
+  // metadata. Gagal menjawab = suplemen tidak tersedia, bukan bukti apa pun.
+  const r = await fetchJson(`https://api.gopluslabs.io/api/v1/solana/token_security?contract_addresses=${encodeURIComponent(mint)}`, { timeoutMs: 6000 });
+  if (!r.ok || !r.json || r.json.code !== 1 || !r.json.result || !r.json.result[mint]) return { ok: false, data: null };
+  return { ok: true, data: r.json.result[mint] };
+}
+
 async function liveCheck(mint) {
   // Langkah 1: info dulu — simbolnya dipakai untuk mencari pool, karena
   // pencarian pool memakai NAMA/SIMBOL, bukan alamat mint (terverifikasi:
@@ -130,13 +148,14 @@ async function liveCheck(mint) {
   const infoR = await cgGet(`/onchain/networks/solana/tokens/${mint}/info`);
   const info = infoR.ok ? infoR.json : null;
   const symbol = info?.data?.attributes?.symbol || info?.data?.attributes?.name || mint;
-  const [tokenR, holdersR, searchR, priceR, rpcR, rugR] = await Promise.all([
+  const [tokenR, holdersR, searchR, priceR, rpcR, rugR, goplusR] = await Promise.all([
     cgGet(`/onchain/networks/solana/tokens/${mint}`),
     cgGet(`/onchain/networks/solana/tokens/${mint}/top_holders`),
     cgGet('/onchain/search/pools', { query: symbol, network: 'solana' }),
     cgGet(`/onchain/simple/networks/solana/token_price/${mint}`, { include_24hr_price_change: 'true', include_total_reserve_in_usd: 'true' }),
     rpcGetAccountInfo(mint),
     rugCheck(mint),
+    goplusCheck(mint),
   ]);
   const tokenData = tokenR.ok ? tokenR.json : null;
   const topHolders = holdersR.ok ? holdersR.json?.data ?? null : null;
@@ -156,14 +175,15 @@ async function liveCheck(mint) {
   const price = priceR.ok ? priceR.json : null;
   const rpc = rpcR.ok ? rpcR.value : null;
   const rug = rugR.ok ? rugR.data : null;
+  const goplus = goplusR.ok ? goplusR.data : null;
 
   // Token tidak terindeks sama sekali -> tidak ada hasil. Tapi bila RPC
-  // menemukan akun mint-nya (atau RugCheck menjawab), tokennya ADA — kembalikan
-  // pemeriksaan sebagian, bukan "tidak ada hasil".
-  const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug;
+  // menemukan akun mint-nya (atau RugCheck/GoPlus menjawab), tokennya ADA —
+  // kembalikan pemeriksaan sebagian, bukan "tidak ada hasil".
+  const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug && !goplus;
   if (nothingFound) return null;
 
-  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug }, nowLabel());
+  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus }, nowLabel());
 }
 
 async function runCheck(mint) {
@@ -190,7 +210,7 @@ function recordHistory(check) {
   return entry;
 }
 
-function applyAlertsFor(check, prevSignals) {
+function applyAlertsFor(check, prevSignals, prevPriceUsd) {
   if (!prevSignals) return [];
   const prev = { token: { name: check.token.name }, signals: prevSignals, verdict: null, score: null };
   // Verdict sebelumnya diambil dari entri watch sebelum diperbarui.
@@ -199,6 +219,19 @@ function applyAlertsFor(check, prevSignals) {
   prev.score = watched?.prevScore ?? 0;
   if (prev.verdict === null) return [];
   const alerts = detectAlerts(prev, check);
+  // Ambang harga kustom: harga terakhir yang teramati vs harga baru berada di
+  // sisi berlawanan dari ambang. Harga terakhir disimpan di entri watch
+  // (lastPriceUsd) dan diperbarui tiap pemeriksaan.
+  const threshold = watched?.thresholdUsd;
+  const newPrice = check.price?.usd;
+  if (typeof threshold === 'number' && detectThresholdCross(prevPriceUsd, newPrice, threshold)) {
+    alerts.push({
+      type: 'threshold', title: 'Harga melewati ambang',
+      detail: `Harga ${check.token.name} ${newPrice > prevPriceUsd ? 'naik' : 'turun'} melewati ambang ${fmtPrice(threshold)} — dari ${fmtPrice(prevPriceUsd)} menjadi ${fmtPrice(newPrice)}.`,
+      before: fmtPrice(prevPriceUsd), after: fmtPrice(newPrice),
+      source: 'Agen — ambang harga (harga CoinGecko)', url: '',
+    });
+  }
   const fresh = [];
   for (const a of alerts) {
     const key = `${check.token.address}|${a.type}|${a.before}|${a.after}`;
@@ -210,7 +243,8 @@ function applyAlertsFor(check, prevSignals) {
       title: a.title, detail: a.detail, before: a.before, after: a.after,
       at: check.fetchedAt, atLabel: check.fetchedAtLabel, read: false,
       recorded: !!check.recorded,
-      source: 'Agen — rules verdict', url: `https://solscan.io/token/${check.token.address}`,
+      source: a.source || 'Agen — rules verdict',
+      url: a.url !== undefined ? a.url : `https://solscan.io/token/${check.token.address}`,
     };
     state.alerts.unshift(alert);
     fresh.push(alert);
@@ -225,6 +259,7 @@ async function recheckWatchlist() {
       const prevSignals = w.signals;
       const prevVerdict = w.verdict;
       const prevScore = w.score;
+      const prevPriceUsd = typeof w.lastPriceUsd === 'number' ? w.lastPriceUsd : null;
       const check = await runCheck(w.address);
       if (!check) { results.push({ address: w.address, ok: false }); continue; }
       const watched = state.watch.find((x) => x.address === w.address);
@@ -232,11 +267,12 @@ async function recheckWatchlist() {
         watched.prevVerdict = prevVerdict;
         watched.prevScore = prevScore;
       }
-      const fresh = applyAlertsFor(check, prevSignals);
+      const fresh = applyAlertsFor(check, prevSignals, prevPriceUsd);
       if (watched) {
         watched.verdict = check.verdict;
         watched.score = check.score;
         watched.signals = check.signals;
+        watched.lastPriceUsd = typeof check.price?.usd === 'number' ? check.price.usd : watched.lastPriceUsd ?? null;
         watched.lastCheckedAt = check.fetchedAt;
         watched.lastCheckedAtLabel = check.fetchedAtLabel;
         delete watched.prevVerdict;
@@ -300,7 +336,7 @@ const server = http.createServer(async (req, res) => {
   if (p === '/api/status' && req.method === 'GET') {
     return sendJson(res, 200, {
       mode: MODE,
-      sources: { coingecko: MODE === 'live', rpc: true, rugcheck: true, jupiter: MODE === 'live' },
+      sources: { coingecko: MODE === 'live', rpc: true, rugcheck: true, goplus: MODE === 'live', jupiter: MODE === 'live' },
       note: MODE === 'demo'
         ? 'Mode demo: kunci COINGECKO_API_KEY tidak disetel. Semua data adalah contoh yang ditandai Recorded.'
         : 'Mode live: data diambil dari CoinGecko Pro API + Solana RPC + RugCheck.',
@@ -494,6 +530,8 @@ const server = http.createServer(async (req, res) => {
         verdict: check.verdict, score: check.score, signals: check.signals,
         lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
         recorded: !!check.recorded,
+        thresholdUsd: null,
+        lastPriceUsd: typeof check.price?.usd === 'number' ? check.price.usd : null,
       });
       recordHistory(check);
       saveState();
@@ -501,6 +539,40 @@ const server = http.createServer(async (req, res) => {
     } catch {
       return sendJson(res, 502, { error: 'Gagal menambah pantauan — sumber data tidak menjawab.' });
     }
+  }
+
+  if (p === '/api/watch/threshold' && req.method === 'POST') {
+    const body = await readBody(req);
+    const address = String(body.address || '').trim();
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    let t = body.thresholdUsd;
+    if (t === null || t === '' || t === undefined) {
+      t = null;
+    } else {
+      t = Number(t);
+      if (!Number.isFinite(t) || t <= 0) return sendJson(res, 400, { error: 'Ambang harus angka lebih dari 0 (USD).' });
+    }
+    let w = state.watch.find((x) => x.address === address);
+    if (!w) {
+      try {
+        const check = await runCheck(address);
+        if (!check) return sendJson(res, 200, { ok: false, error: 'Token tidak ditemukan — tidak bisa dipantau.' });
+        w = {
+          address, name: check.token.name, symbol: check.token.symbol,
+          verdict: check.verdict, score: check.score, signals: check.signals,
+          lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
+          recorded: !!check.recorded, thresholdUsd: null,
+          lastPriceUsd: typeof check.price?.usd === 'number' ? check.price.usd : null,
+        };
+        state.watch.unshift(w);
+        recordHistory(check);
+      } catch {
+        return sendJson(res, 502, { error: 'Gagal menambah pantauan — sumber data tidak menjawab.' });
+      }
+    }
+    w.thresholdUsd = t;
+    saveState();
+    return sendJson(res, 200, { ok: true, thresholdUsd: w.thresholdUsd, lastPriceUsd: w.lastPriceUsd ?? null });
   }
 
   if (p === '/api/watch' && req.method === 'DELETE') {

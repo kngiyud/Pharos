@@ -5,6 +5,14 @@ const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtUSD = (n) => n === null || n === undefined ? '—' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+// Harga per token bisa sangat kecil: tampilkan angka berarti, bukan $0.
+const fmtPrice = (n) => {
+  if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
+  const v = Number(n);
+  if (v >= 1000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
+  if (v >= 1) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  return '$' + v.toPrecision(3);
+};
 const shortAddr = (a) => a && a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '');
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const VERDICT_LABEL = { LOW: 'RISIKO RENDAH', WATCH: 'WASPADA', HIGH: 'RISIKO TINGGI', UNKNOWN: 'TAK DIKETAHUI' };
@@ -86,6 +94,18 @@ function conflictBlock(check) {
     + '. Agen memakai RPC sebagai otoritas. Periksa ulang sebelum memutuskan.</div>';
 }
 
+// Tautan langsung ke halaman koin ini di platform lain. Bukan data trending
+// milik aplikasi — hanya jalan pintas keluar, dibuka di tab baru.
+function platformLinksHTML(check) {
+  const a = check.token.address;
+  return '<div class="card"><h3>Lihat di platform lain</h3>'
+    + '<p class="small muted" style="margin-top:4px">Tautan langsung ke halaman koin ini di DexScreener dan Birdeye. Ini bukan data trending milik aplikasi — tautan hanya membuka platform tersebut.</p>'
+    + '<div class="grid2" style="margin-top:10px">'
+    + '<a class="pill" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
+    + '<a class="pill" href="https://birdeye.so/token/' + esc(a) + '?chain=solana" target="_blank" rel="noopener">Birdeye ↗</a>'
+    + '</div></div>';
+}
+
 function memoHTML(check) {
   const t = check.token;
   return '<div class="glass-hero"><div class="glass-hero__refract"></div><div class="glass-hero__tint"></div><div class="glass-hero__specular"></div>'
@@ -100,6 +120,7 @@ function memoHTML(check) {
     + unknownBlock(check)
     + '</div></div>'
     + conflictBlock(check)
+    + platformLinksHTML(check)
     + '<p class="attr">Verdict dihitung agen dari data di atas, bukan dari CoinGecko.<br>Data by CoinGecko API · Skor ' + check.score + ' dari rules yang dipublikasikan di README.</p>';
 }
 
@@ -273,7 +294,8 @@ function renderConfirm() {
     + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
     + '<div style="margin-top:10px"><button class="pill-btn" id="btnCopy">Salin alamat</button>'
     + '<a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
-    + '<a class="pill-btn" href="https://www.geckoterminal.com/solana/pools" target="_blank" rel="noopener">GeckoTerminal ↗</a></div>'
+    + '<a class="pill-btn" href="https://dexscreener.com/solana/' + esc(c.address) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
+    + '<a class="pill-btn" href="https://birdeye.so/token/' + esc(c.address) + '?chain=solana" target="_blank" rel="noopener">Birdeye ↗</a></div>'
     + '<p class="small muted" style="margin-top:10px">' + (c.gtVerified ? 'Terverifikasi CoinGecko. ' : '')
     + (c.liquidityUsd ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + '. ' : '')
     + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder.' : '') + '</p></div>'
@@ -287,10 +309,58 @@ function renderConfirm() {
   $('#btnNo').onclick = () => { location.hash = '#/calon'; };
 }
 
+function thresholdCardHTML(check) {
+  const price = check.price && typeof check.price.usd === 'number' ? fmtPrice(check.price.usd) : '—';
+  return '<div class="card" id="thresholdCard"><h3>Ambang harga</h3>'
+    + '<p class="small muted" style="margin-top:4px">Bila harga melewati ambang saat pantauan diperiksa (tiap 15 menit atau “Periksa semua sekarang”), peringatan masuk ke log. Harga saat ini: <b>' + price + '</b> per token.</p>'
+    + '<form id="thresholdForm" class="threshold-row"><input type="number" id="thresholdInput" step="any" min="0" inputmode="decimal" placeholder="Ambang dalam USD, mis. 0.00002"><button class="pill-btn" type="submit">Simpan ambang</button></form>'
+    + '<p class="small" id="thresholdStatus" style="margin-top:8px"></p></div>';
+}
+
+async function loadThresholdCard(check) {
+  const statusEl = $('#thresholdStatus');
+  const input = $('#thresholdInput');
+  const form = $('#thresholdForm');
+  if (!form || !input) return;
+  let entry = null;
+  try {
+    const data = await api('/api/watch');
+    entry = (data.watch || []).find((w) => w.address === check.token.address) || null;
+  } catch { /* anggap belum dipantau */ }
+  const price = check.price && typeof check.price.usd === 'number' ? check.price.usd : null;
+  const render = () => {
+    if (entry && typeof entry.thresholdUsd === 'number') {
+      input.value = entry.thresholdUsd;
+      let side = '';
+      if (price !== null) {
+        side = price < entry.thresholdUsd ? ' Harga saat ini di bawah ambang.'
+          : price > entry.thresholdUsd ? ' Harga saat ini di atas ambang.'
+          : ' Harga saat ini tepat di ambang.';
+      }
+      statusEl.textContent = 'Ambang aktif: ' + fmtPrice(entry.thresholdUsd) + '.' + side + ' Token ini sudah dipantau.';
+    } else {
+      statusEl.textContent = entry ? 'Belum ada ambang. Token ini sudah dipantau.' : 'Menyimpan ambang juga menambahkan token ini ke pantauan.';
+    }
+  };
+  render();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const raw = input.value.trim();
+    if (!raw) { toast('Isi dulu ambang harganya.'); return; }
+    try {
+      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: Number(raw) }) });
+      if (!r.ok) { toast(r.error || 'Gagal menyimpan ambang.'); return; }
+      entry = { thresholdUsd: r.thresholdUsd, lastPriceUsd: r.lastPriceUsd };
+      toast('Ambang disimpan.');
+      render();
+    } catch (err) { toast('Gagal: ' + err.message); }
+  };
+}
+
 function renderMemo() {
   const check = state.currentCheck;
   if (!check) { location.hash = '#/'; return; }
-  view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check);
+  view.innerHTML = '<h1>Memo riset</h1>' + memoHTML(check) + memoActions(check) + thresholdCardHTML(check);
   $('#btnWatch').onclick = async () => {
     try {
       const r = await api('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address }) });
@@ -299,6 +369,7 @@ function renderMemo() {
     } catch (e) { toast('Gagal: ' + e.message); }
   };
   $('#btnRecheck').onclick = () => goWorking(check.token.address);
+  loadThresholdCard(check);
 }
 
 function renderEvidence() {
@@ -324,7 +395,17 @@ function renderEvidence() {
       if (q.available) {
         el.innerHTML = '<h3>Simulasi jual</h3><p class="small" style="margin-top:6px">Menjual token senilai contoh akan menerima <b>' + esc(q.outAmount) + ' lamport SOL</b> (dampak harga ' + esc(q.priceImpactPct) + '%, ' + esc(q.routePlan) + ' rute). Ini hanya kuote — tidak ada eksekusi.</p>';
       } else {
-        el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || 'Tidak tersedia.') + '</p>';
+        let extra = '';
+        // Perkiraan aritmetika dari harga CoinGecko — BUKAN kuote Jupiter.
+        // Hanya di mode live; di mode demo harga adalah contoh yang direkam.
+        const priceUsd = check.price && typeof check.price.usd === 'number' ? check.price.usd : null;
+        const decimals = check.token && typeof check.token.decimals === 'number' ? check.token.decimals : null;
+        if (!check.recorded && priceUsd !== null && decimals !== null) {
+          const amount = 100000000 / Math.pow(10, decimals);
+          const value = amount * priceUsd;
+          extra = '<p class="small" style="margin-top:6px">Perkiraan dari harga CoinGecko saat ini (' + fmtPrice(priceUsd) + ' per token): ' + amount.toLocaleString('id-ID') + ' ' + esc(check.token.symbol || 'token') + ' ≈ <b>' + fmtPrice(value) + '</b>. Ini hitungan aritmetika dari harga — bukan kuote Jupiter, dan tidak membuktikan token bisa dijual.</p>';
+        }
+        el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || 'Tidak tersedia.') + '</p>' + extra;
       }
     })
     .catch(() => {
@@ -405,11 +486,23 @@ async function renderWatch() {
     }
     view.innerHTML = '<h1>Pantauan</h1><p class="lead">' + state.watch.length + ' token dipantau.' + (data.recorded ? ' (Recorded)' : '') + '</p>'
       + '<button class="grad-btn" id="btnCheckNow">Periksa semua sekarang</button>'
-      + state.watch.map((w) => '<div class="card"><h3>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
+      + state.watch.map((w) => {
+        const t = typeof w.thresholdUsd === 'number' ? w.thresholdUsd : null;
+        const lp = typeof w.lastPriceUsd === 'number' ? w.lastPriceUsd : null;
+        let tStatus = 'Belum ada ambang harga.';
+        if (t !== null && lp !== null) {
+          tStatus = 'Ambang ' + fmtPrice(t) + ' · harga terakhir ' + fmtPrice(lp) + (lp < t ? ' (di bawah ambang)' : lp > t ? ' (di atas ambang)' : ' (tepat di ambang)');
+        } else if (t !== null) {
+          tStatus = 'Ambang ' + fmtPrice(t) + ' · harga terakhir belum diketahui.';
+        }
+        return '<div class="card"><h3>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
         + '<div class="addr">' + esc(w.address) + '</div>'
         + '<p class="small muted" style="margin-top:6px">Terakhir diperiksa ' + esc(w.lastCheckedAtLabel) + ' · skor ' + w.score
         + ' · likuiditas ' + fmtUSD(w.signals.liquidityUsd) + ' · 10 holder ' + fmtPct(w.signals.top10Pct) + '</p>'
-        + '<div class="grid2"><button class="pill btn-open" data-addr="' + esc(w.address) + '">Periksa</button><button class="pill btn-del" data-addr="' + esc(w.address) + '" style="color:var(--danger)">Berhenti pantau</button></div></div>').join('')
+        + '<p class="small muted">' + tStatus + '</p>'
+        + '<form class="threshold-row" data-addr="' + esc(w.address) + '"><input type="number" step="any" min="0" inputmode="decimal" placeholder="Ambang USD, mis. 0.00002" value="' + (t !== null ? esc(String(t)) : '') + '"><button class="pill-btn" type="submit">Simpan ambang</button>' + (t !== null ? '<button class="pill-btn btn-clear" type="button">Hapus</button>' : '') + '</form>'
+        + '<div class="grid2"><button class="pill btn-open" data-addr="' + esc(w.address) + '">Periksa</button><button class="pill btn-del" data-addr="' + esc(w.address) + '" style="color:var(--danger)">Berhenti pantau</button></div></div>';
+      }).join('')
       + '<a class="ghost-btn" href="#/peringatan">Lihat log peringatan</a>';
     $('#btnCheckNow').onclick = async () => {
       toast('Memeriksa ulang semua pantauan…');
@@ -428,6 +521,31 @@ async function renderWatch() {
         toast('Pantauan dihentikan.');
         renderWatch();
       };
+    });
+    view.querySelectorAll('form.threshold-row').forEach((f) => {
+      const addr = f.dataset.addr;
+      const input = f.querySelector('input');
+      f.onsubmit = async (e) => {
+        e.preventDefault();
+        const raw = (input.value || '').trim();
+        if (!raw) { toast('Isi dulu ambang harganya.'); return; }
+        try {
+          const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: Number(raw) }) });
+          if (!r.ok) { toast(r.error || 'Gagal menyimpan ambang.'); return; }
+          toast('Ambang disimpan.');
+          renderWatch();
+        } catch (err) { toast('Gagal: ' + err.message); }
+      };
+      const clear = f.querySelector('.btn-clear');
+      if (clear) {
+        clear.onclick = async () => {
+          try {
+            await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: null }) });
+            toast('Ambang dihapus.');
+            renderWatch();
+          } catch (err) { toast('Gagal: ' + err.message); }
+        };
+      }
     });
   } catch (e) {
     view.innerHTML = '<div class="empty">Gagal memuat pantauan: ' + esc(e.message) + '</div>';

@@ -210,6 +210,18 @@ export function diffChecks(prev, next) {
   return changes;
 }
 
+// Ambang harga kustom: true bila harga terakhir yang teramati dan harga baru
+// berada di sisi berlawanan dari ambang (atau salah satunya tepat di ambang).
+// Fungsi murni — tidak mengubah rules verdict di atas.
+export function detectThresholdCross(prevPriceUsd, priceUsd, thresholdUsd) {
+  if (typeof prevPriceUsd !== 'number' || typeof priceUsd !== 'number' || typeof thresholdUsd !== 'number') return null;
+  if (!Number.isFinite(prevPriceUsd) || !Number.isFinite(priceUsd) || !Number.isFinite(thresholdUsd) || thresholdUsd <= 0) return null;
+  const wasBelow = prevPriceUsd < thresholdUsd;
+  const isBelow = priceUsd < thresholdUsd;
+  if (wasBelow === isBelow && priceUsd !== thresholdUsd && prevPriceUsd !== thresholdUsd) return null;
+  if (prevPriceUsd === priceUsd) return null;
+  return { crossed: true, direction: priceUsd > prevPriceUsd ? 'naik' : 'turun' };
+}
 // Pemicu peringatan pantauan: bandingkan pemeriksaan lama vs baru.
 // Mengembalikan daftar alert {type, title, detail, before, after} — tanpa duplikat
 // (pemanggil menyimpan kunci alert yang sudah dikirim).

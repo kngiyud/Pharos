@@ -86,6 +86,13 @@ The app makes ~7 calls per check and caches nothing across restarts. Attribution
   is shown in the memo as a conflict box. A `null` authority on-chain means
   revoked.
 - **Token-2022 extensions** (if any) are listed from the same RPC response.
+- **GoPlus (suplemen, tanpa kunci):** `GET /api/v1/solana/token_security`
+  menjawab dari VM pengembangan tanpa auth (terverifikasi 6 Des 2026) dan
+  dipakai sebagai sumber kedua untuk flag mintable/freezable/metadata-mutable.
+  Endpoint Solana GoPlus **tidak punya field honeypot**, jadi ia tidak pernah
+  disajikan sebagai cek honeypot. Bila tidak menjawab, statusnya unknown.
+  RPC tetap otoritatif untuk otoritas; GoPlus sepakat dengan RPC pada 19/19
+  token eval.
 - **No wallet, no signing, no transactions.** The app never asks for a wallet
   connection and never builds or sends a transaction. The optional sell
   simulation is a read-only Jupiter quote (best-effort, see Limits).
@@ -120,38 +127,68 @@ langsung RISIKO TINGGI. Nilai `is_honeypot: unknown` (yang umum di Solana)
 tidak menambah skor, melainkan ditulis di baris "yang tidak bisa diperiksa".
 
 Implementasi: `verdict.mjs` (`computeVerdict`, `buildConclusion`,
-`buildMoneyFraming`, `detectAlerts`). Mengubah bobot di kode tanpa mengubah
+`buildMoneyFraming`, `detectAlerts`, `detectThresholdCross`). Mengubah bobot di kode tanpa mengubah
 tabel di atas adalah bug — keduanya harus sama.
 
-## Evaluasi (diukur 6 Des 2026, data live asli)
+## Evaluasi (diukur 6 Des 2026 malam, data live asli)
 
-Enam token diperiksa lewat parser produksi (`live-check.mjs`) dengan respons
-asli CoinGecko + Solana RPC + RugCheck. Alamat mint lengkap ada di log
-pengembangan; tabel memakai potongan alamat.
+19 token diperiksa lewat parser produksi (`live-check.mjs`) dengan respons
+asli CoinGecko + Solana RPC + RugCheck + GoPlus. Alamat mint lengkap ada di
+fixture pengembangan (`~/workspace/longtail/eval/fixtures-20261206/`, di luar
+repo ini); tabel memakai nama + angka hasil parser. Distribusi verdict: 1
+RISIKO RENDAH, 11 WASPADA, 7 RISIKO TINGGI. Tidak ada cek inti yang gagal pada
+19 token ini (semua sumber menjawab, termasuk RPC).
 
 | Token | Likuiditas | 10 holder | Mint | Harga 24j | Umur pool | Verdict (skor) |
 |---|---|---|---|---|---|---|
-| Bonk | $184.912 | 40,8% | dicabut | +10,8% | 219 hari | WASPADA (30) |
-| Jupiter | $1.435.147 | 64,7% | dicabut | +18,5% | 992 hari | WASPADA (30) |
-| WIF \* | $250.794 | 85,5% | dicabut | −100,0% | 0 hari | RISIKO TINGGI (55) |
-| Raydium | $2.102.596.121 | 100,0% | dicabut | +0,0% | 71 hari | WASPADA (30) |
-| Orca | $597.228 | 62,2% | **aktif** | +10,5% | 852 hari | RISIKO TINGGI (70) |
-| POPCAT | $212.324.065 | 100,0% | dicabut | −0,1% | 195 hari | WASPADA (30) |
+| Bonk | $188.704 | 40,8% | dicabut | +15,9% | 219 hari | WASPADA (30) |
+| Jupiter | $1.471.174 | 64,7% | dicabut | +21,9% | 992 hari | WASPADA (30) |
+| dogwifhat | $3.652.597 | 44,9% | dicabut | +23,4% | 1111 hari | WASPADA (20) |
+| Raydium | $5.477.991 | 82,9% | dicabut | +24,0% | 219 hari | WASPADA (30) |
+| Orca | $604.619 | 62,2% | aktif | +13,1% | 852 hari | RISIKO TINGGI (70) |
+| Render Token \*\* | $0,08 | 100,0% | aktif | +0,0% | — | RISIKO TINGGI (115) |
+| BOOK OF MEME | $8.397.745 | 69,9% | dicabut | +19,2% | 219 hari | WASPADA (30) |
+| cat in a dogs world | $5.554.981 | 77,4% | dicabut | +17,4% | 985 hari | WASPADA (30) |
+| Fartcoin | $3.806.893 | 29,9% | dicabut | +21,9% | 779 hari | RISIKO RENDAH (10) |
+| GIGACHAD | $964.790 | 38,0% | dicabut | +15,1% | 219 hari | WASPADA (20) |
+| The Wendy's Company \* | $73.040 | 68,4% | aktif | −0,8% | 86 hari | RISIKO TINGGI (105) |
+| OFFICIAL TRUMP | $3.209.917 | 88,1% | dicabut | +9,2% | 687 hari | WASPADA (30) |
+| Pudgy Penguins | $1.953.269 | 42,8% | dicabut | +10,2% | 219 hari | WASPADA (20) |
+| Pyth Network | $259.636 | 45,7% | dicabut | +15,1% | 1032 hari | WASPADA (30) |
+| JITO | $501.891 | 49,5% | dicabut | +12,0% | 219 hari | WASPADA (20) |
+| Helium Network Token | $194.576 | 28,3% | aktif | +11,9% | 1323 hari | RISIKO TINGGI (60) |
+| Tensor | $21.934 | 75,0% | aktif | +3,2% | 620 hari | RISIKO TINGGI (100) |
+| Drift | $7.100 | 53,5% | dicabut | +13,2% | 935 hari | RISIKO TINGGI (60) |
+| OFFICIAL TRUMP † | $0 | 100,0% | dicabut | +0,0% | — | RISIKO TINGGI (60) |
 
 Catatan jujur:
 
-- \* **WIF** adalah token hasil pencarian CoinGecko untuk "WIF" (12 holder,
-  harga −100%): kemungkinan besar **copycat**, bukan dogwifhat yang terkenal.
-  Identitasnya tidak terverifikasi independen — inilah alasan aplikasi selalu
-  menampilkan daftar calon + layar konfirmasi alamat lengkap sebelum meneliti.
-- Konsentrasi 100% pada Raydium/POPCAT berarti satu holder dominan (±99,9%)
-  menurut CoinGecko — biasanya vault/kontrak atau dompet bursa. Konsentrasi
-  saja bukan bukti rug; memo hanya menyatakan "perlu diwaspadai".
-- Otoritas mint Orca **aktif** menurut RPC — kemungkinan dikontrol governance.
-  Rules tetap menghitungnya sebagai risiko; memo menampilkannya apa adanya.
-- Set evaluasi kecil (n=6). Sebelum mengklaim akurasi umum, evaluasi harus
-  diperluas — lihat `RESEARCH-MENDALAM.md` §7 di folder induk untuk rencana
-  eval 40 kasus.
+- \* **"WEN" hasil pencarian adalah tokenized security** (saham Wendy's dari
+  Backpack Securities), BUKAN meme coin WEN. Namanya tampil apa adanya dari
+  data CoinGecko; inilah alasan aplikasi selalu menampilkan daftar calon +
+  layar konfirmasi alamat lengkap sebelum meneliti.
+- \*\* **Render Token: tidak ditemukan pool yang representatif** — angka
+  likuiditas $0,08 berasal dari reserve tingkat token, bukan pool. Verdict
+  didorong konsentrasi 100% + otoritas mint aktif. Sama untuk **OFFICIAL
+  TRUMP †** (mint `3q7w…`, nama sama dengan TRUMP lain, mint berbeda,
+  likuiditas $0, tanpa pool representatif) — kasus duplikat nama yang
+  menunjukkan kenapa alamat lengkap wajib dikonfirmasi.
+- **dogwifhat pada eval ini adalah token aslinya** (umur pool 1.111 hari),
+  berbeda dari hasil pencarian "WIF" pada eval pagi 6 Des yang kemungkinan
+  copycat (12 holder, harga −100%).
+- Konsentrasi 100% pada Render/TRUMP † berarti satu holder dominan menurut
+  CoinGecko. Konsentrasi saja bukan bukti rug; memo hanya menyatakan "perlu
+  diwaspadai".
+- Otoritas mint Orca/Helium **aktif** menurut RPC — kemungkinan dikontrol
+  governance. Rules tetap menghitungnya sebagai risiko; memo menampilkannya
+  apa adanya.
+- **GoPlus sepakat dengan RPC pada 19/19 token** untuk otoritas mint/freeze
+  (termasuk 5 token yang otoritasnya aktif). **Status honeypot `unknown` pada
+  19/19 token** — CoinGecko tidak memastikannya untuk Solana, dan endpoint
+  Solana GoPlus tidak punya field honeypot.
+- Set evaluasi masih kecil (n=19) dan condong ke token besar/likuid — verdict
+  rules belum divalidasi pada token baru berisiko tinggi yang menjadi target
+  utama produk ini.
 
 ## Fitur
 
@@ -171,16 +208,23 @@ Catatan jujur:
   di memo (ekspresi mengikuti verdict: senang / lirik / tegak), dengan animasi
   mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
 - **Bukti:** ledger nilai + sumber + waktu + link, kotak ketidaksepakatan
-  sumber (RPC menang untuk otoritas), rincian skor, dan simulasi jual.
+  sumber (RPC menang untuk otoritas), rincian skor, sumber kedua GoPlus
+  (otoritas + metadata, tanpa field honeypot), dan simulasi jual.
+- **Lihat di platform lain:** di memo dan layar konfirmasi, tautan langsung ke
+  halaman koinnya di DexScreener dan Birdeye (tab baru). Tautan diberi label
+  jujur: bukan data trending milik aplikasi.
 - **Jelaskan:** penulisan ulang sederhana + analogi dari template.
 - **Bandingkan:** 3 token sejenis, 4 metrik sama berurutan sama.
 - **Riwayat:** kartu per pemeriksaan + diff "apa yang berubah".
 - **Pantauan:** daftar pantau + cek tiap 15 menit + log peringatan. Pemicu:
   verdict memburuk, likuiditas −50%, holder besar/creator menjual (konsentrasi
-  turun ≥10 poin), otoritas berubah. Tiap peringatan membawa apa yang berubah +
-  angka sebelum/sesudah + link sumber + waktu, tanpa duplikat (kunci
-  dedup per alamat+jenis+angka). Ambang harga kustom dan channel Telegram
-  belum diimplementasikan (lihat Batasan).
+  turun ≥10 poin), otoritas berubah, dan **harga melewati ambang kustom**
+  (pengguna mengisi satu ambang USD per token, di memo atau di pantauan;
+  dievaluasi tiap pemeriksaan ulang + "Periksa semua sekarang", tanpa
+  duplikat). Tiap peringatan membawa apa yang berubah + angka sebelum/sesudah
+  + link sumber + waktu, tanpa duplikat (kunci dedup per alamat+jenis+angka).
+  Channel Telegram **sengaja dicoret** atas keputusan Kang 6 Des 2026 — tidak
+  dibuat (lihat Batasan).
 - **Status wajib:** total gagal → TAK DIKETAHUI; sebagian gagal → memo dengan
   baris gagal; tidak ada hasil → layar khusus; pantauan kosong → status kosong.
 
@@ -193,22 +237,31 @@ jalan.
 
 1. **Honeypot tidak bisa dipastikan** dari data CoinGecko untuk Solana
    (`is_honeypot` umumnya `unknown`; megafilter `no_honeypot` tidak didukung
-   untuk Solana). Aplikasi tidak pernah mengklaim token "bukan honeypot".
+   untuk Solana). Endpoint Solana GoPlus juga **tidak punya field honeypot**
+   — ia hanya memberi flag otoritas/metadata. Aplikasi tidak pernah mengklaim
+   token "bukan honeypot", dan tidak pernah mengklaim "2 cek honeypot
+   independen".
 2. **Bundled/insider, riwayat creator, dan LP burn/lock** tidak tersedia
    lengkap dari sumber yang dipakai; yang tidak tersedia ditulis, bukan dikarang.
 3. **RugCheck adalah suplemen best-effort** — boleh gagal; kegagalannya tidak
    menggagalkan pemeriksaan.
-4. **Kuote Jupiter tidak terverifikasi dari VM pengembangan** (endpoint tidak
-   menjawab dari jaringan itu; `curl` maupun `fetch` gagal). Di jaringan juri
-   kuote mungkin bekerja; bila tidak, baris simulasi jual menyatakan tidak
-   tersedia dengan jujur. Tidak ada eksekusi dalam kondisi apa pun.
+4. **Kuote Jupiter tidak menjawab dari VM pengembangan** — diuji ulang
+   6 Des 2026 malam, `curl` (empty reply) maupun `fetch` Node (fetch failed)
+   ke `quote-api.jup.ag` gagal. Bila kuote tidak menjawab, baris simulasi jual
+   menyatakan tidak tersedia dengan jujur, ditambah perkiraan aritmetika dari
+   harga CoinGecko (diberi label jelas: bukan kuote, tidak membuktikan token
+   bisa dijual). Di jaringan juri kuote mungkin bekerja; bila tidak, pesan
+   gagalnya tetap jujur. Tidak ada eksekusi dalam kondisi apa pun.
 5. **Kunci Analyst gratis berakhir 31 Des 2026.** Setelah itu mode live butuh
    kunci berbayar atau kembali ke mode demo.
-6. **Evaluasi kecil (n=6)** — verdict rules belum divalidasi pada sampel besar.
+6. **Evaluasi n=19** — verdict rules belum divalidasi pada sampel besar,
+   dan sampel ini condong ke token besar/likuid.
 7. **Tidak ada LLM.** Semua teks penjelasan berasal dari template deterministik
    berbasis sinyal. Ini disengaja: tanpa kunci LLM, penjelasan tetap konsisten
    dan dapat diaudit.
-8. **Telegram/Discord opsional belum ada** — peringatan hanya di dalam aplikasi.
+8. **Telegram/Discord sengaja tidak dibuat** — Kang mencoret Telegram
+   6 Des 2026. Peringatan hanya di dalam aplikasi; pantauan berhenti bila
+   aplikasi dimatikan. Tidak ada data yang dikirim ke Discord.
 
 ## Keamanan
 
