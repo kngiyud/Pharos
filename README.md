@@ -209,7 +209,9 @@ Catatan jujur:
   mengambang + berkedip (hanya transform, nonaktif bila prefers-reduced-motion).
 - **Bukti:** ledger nilai + sumber + waktu + link, kotak ketidaksepakatan
   sumber (RPC menang untuk otoritas), rincian skor, sumber kedua GoPlus
-  (otoritas + metadata, tanpa field honeypot), dan simulasi jual.
+  (otoritas + metadata, tanpa field honeypot), dan 3 lapis pemeriksaan
+  honeypot mode live: simulasi jual (eksekusi simulasi, bukan kuote),
+  fee transfer, dan riwayat jual pool.
 - **Lihat di platform lain:** di memo dan layar konfirmasi, tautan langsung ke
   halaman koinnya di DexScreener dan Birdeye (tab baru). Tautan diberi label
   jujur: bukan data trending milik aplikasi.
@@ -238,7 +240,19 @@ jalan.
 1. **Honeypot tidak bisa dipastikan** dari data CoinGecko untuk Solana
    (`is_honeypot` umumnya `unknown`; megafilter `no_honeypot` tidak didukung
    untuk Solana). Endpoint Solana GoPlus juga **tidak punya field honeypot**
-   — ia hanya memberi flag otoritas/metadata. Aplikasi tidak pernah mengklaim
+   — ia hanya memberi flag otoritas/metadata. Karena itu mode live memakai
+   **3 lapis pemeriksaan, semuanya best-effort dan tidak mengubah skor**:
+   (a) **simulasi jual** — transaksi jual dari Jupiter Ultra atas nama
+   holder asli dieksekusi simulasi di RPC (`simulateTransaction`,
+   `sigVerify: false`): tanpa kunci, tanpa tanda tangan, tanpa broadcast;
+   transaksi hanya dibaca untuk simulasi, tidak pernah ditandatangani;
+   bila satu holder tidak bisa dipakai (mis. saldo SOL kurang untuk fee),
+   dicoba holder berikutnya; (b) **fee transfer** Token-2022 dari
+   RugCheck/RPC; (c) **riwayat jual pool** dari endpoint publik
+   GeckoTerminal. Simulasi yang berhasil hanya membuktikan token bisa
+   dijual saat pemeriksaan itu, untuk jumlah yang diuji — aturan masih
+   bisa diubah pemilik sesudahnya. Simulasi yang gagal atau tidak dapat
+   dijalankan **bukan vonis honeypot**. Aplikasi tidak pernah mengklaim
    token "bukan honeypot", dan tidak pernah mengklaim "2 cek honeypot
    independen".
 2. **Bundled/insider, riwayat creator, dan LP burn/lock** tidak tersedia
@@ -256,7 +270,10 @@ jalan.
    eksekusi. Bila kedua jalur tidak menjawab, baris simulasi jual menyatakan
    tidak tersedia dengan jujur, ditambah perkiraan aritmetika dari harga
    CoinGecko (diberi label jelas: bukan kuote, tidak membuktikan token bisa
-   dijual). Di mode demo kuote tidak diminta (data contoh).
+   dijual). Di mode demo kuote tidak diminta (data contoh). Catatan:
+   larangan baca `transaction` di atas berlaku untuk jalur kuote; jalur
+   simulasi jual (butir 1) membaca field itu semata untuk simulasi lokal
+   dan tidak pernah menandatangani atau meneruskannya.
 5. **Kunci Analyst gratis berakhir 31 Des 2026.** Setelah itu mode live butuh
    kunci berbayar atau kembali ke mode demo.
 6. **Evaluasi n=19** — verdict rules belum divalidasi pada sampel besar,

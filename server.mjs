@@ -154,7 +154,60 @@ async function goplusCheck(mint) {
   return { ok: true, data: r.json.result[mint] };
 }
 
-async function liveCheck(mint) {
+async function simulateSell(mint, holders, decimals) {
+  // Bukti langsung "bisa dijual": transaksi jual dari Jupiter Ultra atas nama
+  // holder asli, dieksekusi SIMULASI di RPC (sigVerify false — tanpa tanda
+  // tangan, tanpa broadcast, tanpa kunci). Transaksi hanya dibaca untuk
+  // simulasi, tidak pernah ditandatangani. Total gagal = unavailable, dan
+  // itu BUKAN vonis honeypot. Tidak pernah melempar: kegagalan apa pun
+  // menjadi unavailable supaya satu suplemen tidak menggagalkan pemeriksaan.
+  try {
+    if (!Array.isArray(holders) || holders.length === 0 || !Number.isFinite(decimals)) return { status: 'unavailable', reason: 'no-holder-data' };
+    const rpcPost = (body) => fetchJson(RPC_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), timeoutMs: 8000 });
+    let attempts = 0;
+    for (const h of holders.filter((x) => x?.label !== 'LP').slice(0, 6)) {
+      const bal = Number(h?.amount);
+      if (!Number.isFinite(bal) || bal <= 0) continue;
+      const amount = String(Math.floor(Math.min(1000, bal * 0.01) * 10 ** decimals));
+      if (amount === '0') continue;
+      attempts++;
+      const u = `https://api.jup.ag/ultra/v1/order?inputMint=${encodeURIComponent(mint)}&outputMint=${SOL_MINT}&amount=${amount}&taker=${encodeURIComponent(h.address)}&slippageBps=50`;
+      const o = await fetchJson(u, { timeoutMs: 8000 });
+      if (!o.ok || !o.json?.transaction) continue; // holder miskin SOL / kuote gagal: coba holder berikutnya
+      const pre = await rpcPost({ jsonrpc: '2.0', id: 1, method: 'getBalance', params: [h.address] });
+      const preLamports = pre.ok ? pre.json?.result?.value ?? null : null;
+      const sim = await rpcPost({ jsonrpc: '2.0', id: 2, method: 'simulateTransaction', params: [o.json.transaction, { encoding: 'base64', sigVerify: false, commitment: 'processed', replaceRecentBlockhash: true, accounts: { encoding: 'base64', addresses: [h.address] } }] });
+      if (!sim.ok || !sim.json?.result?.value) return { status: 'unavailable', reason: 'rpc-no-answer', attempts };
+      const v = sim.json.result.value;
+      if (v.err !== null && v.err !== undefined) return { status: 'blocked', error: JSON.stringify(v.err), taker: h.address, attempts };
+      const post = v.accounts?.[0]?.lamports ?? null;
+      return { status: 'ok', taker: h.address, outAmount: o.json.outAmount, deltaLamports: (preLamports !== null && post !== null) ? post - preLamports : null, attempts };
+    }
+    return { status: 'unavailable', reason: 'no-order', attempts };
+  } catch {
+    return { status: 'unavailable', reason: 'error' };
+  }
+}
+
+async function poolTrades(poolAddress) {
+  // Riwayat jual pool dari endpoint publik GeckoTerminal (tanpa kunci).
+  // null = tidak ada pool; {failed:true} = endpoint tidak menjawab.
+  if (!poolAddress) return null;
+  try {
+    const r = await fetchJson(`https://api.geckoterminal.com/api/v2/networks/solana/pools/${poolAddress}/trades`, { timeoutMs: 8000 });
+    if (!r.ok || !Array.isArray(r.json?.data)) return { failed: true };
+    let buys = 0, sells = 0;
+    for (const t of r.json.data) {
+      if (t?.attributes?.kind === 'buy') buys++;
+      else if (t?.attributes?.kind === 'sell') sells++;
+    }
+    return { buys, sells, total: buys + sells };
+  } catch {
+    return { failed: true };
+  }
+}
+
+async function liveCheck(mint, opts = {}) {
   // Langkah 1: info dulu — simbolnya dipakai untuk mencari pool, karena
   // pencarian pool memakai NAMA/SIMBOL, bukan alamat mint (terverifikasi:
   // query=alamat mengembalikan 0 pool; query=simbol + filter base_token cocok).
@@ -190,18 +243,28 @@ async function liveCheck(mint) {
   const rug = rugR.ok ? rugR.data : null;
   const goplus = goplusR.ok ? goplusR.data : null;
 
+  // Lapis honeypot: simulasi jual hanya untuk pemeriksaan atas permintaan
+  // pengguna; pantauan berkala 15 menit cukup memakai sinyal harga/verdict.
+  const holders = topHolders?.attributes?.holders ?? null;
+  const decimals = info?.data?.attributes?.decimals ?? null;
+  const poolAddress = pool ? (pool.id || '').replace(/^solana_/, '') : null;
+  const [sellSim, trades] = await Promise.all([
+    opts.withSimulation === false ? null : simulateSell(mint, holders, decimals),
+    poolTrades(poolAddress),
+  ]);
+
   // Token tidak terindeks sama sekali -> tidak ada hasil. Tapi bila RPC
   // menemukan akun mint-nya (atau RugCheck/GoPlus menjawab), tokennya ADA —
   // kembalikan pemeriksaan sebagian, bukan "tidak ada hasil".
   const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug && !goplus;
   if (nothingFound) return null;
 
-  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus }, nowLabel());
+  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus, sellSim, trades }, nowLabel());
 }
 
-async function runCheck(mint) {
+async function runCheck(mint, opts = {}) {
   if (MODE === 'demo') return demoCheckFor(mint);
-  const result = await liveCheck(mint);
+  const result = await liveCheck(mint, opts);
   return result; // null = tidak ada hasil
 }
 
@@ -273,7 +336,7 @@ async function recheckWatchlist() {
       const prevVerdict = w.verdict;
       const prevScore = w.score;
       const prevPriceUsd = typeof w.lastPriceUsd === 'number' ? w.lastPriceUsd : null;
-      const check = await runCheck(w.address);
+      const check = await runCheck(w.address, { withSimulation: false });
       if (!check) { results.push({ address: w.address, ok: false }); continue; }
       const watched = state.watch.find((x) => x.address === w.address);
       if (watched) {

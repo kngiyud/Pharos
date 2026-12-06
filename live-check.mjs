@@ -15,7 +15,7 @@ export function mapAuthority(v) {
   return 'unknown';
 }
 
-export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData }, atLabel) {
+export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades }, atLabel) {
   const ia = info?.data?.attributes || null;
   const ta = tokenData?.data?.attributes || null;
   const evidence = [];
@@ -141,12 +141,21 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     ev('Harga 24 jam', 'Gagal diambil', 'CoinGecko — simple price', '', 'failed');
   }
 
-  // --- honeypot + RugCheck (suplemen) ---
+  // --- honeypot: tidak ada API yang menyediakannya untuk Solana. Bukti
+  // langsungnya adalah simulasi jual (best-effort, read-only). Gagal atau
+  // tidak dapat dijalankan BUKAN vonis honeypot — tidak pernah diklaim.
   const honeypot = ia?.is_honeypot === 'yes' ? 'yes' : ia?.is_honeypot === 'no' ? 'no' : 'unknown';
-  if (honeypot === 'unknown') {
-    ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''), 'failed');
+  const coinUrl = 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || '');
+  if (honeypot === 'yes') {
+    ev('Honeypot', 'Ya — ditandai CoinGecko', 'CoinGecko — token info', coinUrl, 'failed');
+  } else if (sellSim?.status === 'ok') {
+    ev('Honeypot', 'Tidak terdeteksi — simulasi jual berhasil', 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'ok');
+  } else if (sellSim?.status === 'blocked') {
+    ev('Honeypot', 'Simulasi jual gagal — belum tentu honeypot', 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'failed');
+  } else if (honeypot === 'no') {
+    ev('Honeypot', 'Tidak', 'CoinGecko — token info', coinUrl);
   } else {
-    ev('Honeypot', honeypot === 'yes' ? 'Ya' : 'Tidak', 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+    ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', coinUrl, 'failed');
   }
   if (rug?.score !== undefined) {
     ev('Skor RugCheck', `${rug.score} (normalisasi ${rug.score_normalised ?? '?'})`, 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
@@ -194,6 +203,37 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     ev('GoPlus — suplemen', 'Tidak menjawab', 'GoPlus — token security (Solana, gagal dijangkau)', '', 'failed');
   }
 
+  // --- fee transfer Token-2022: deterministik. RugCheck dulu, lalu ekstensi
+  // RPC (ambil fee tertinggi bila ada beberapa konfigurasi). Program SPL Token
+  // klasik tidak punya fee transfer — 0% dari konstruksinya.
+  let feePct = null;
+  let feeSource = null;
+  const rugFee = rug?.transferFee?.pct;
+  if (Number.isFinite(Number(rugFee))) { feePct = Number(rugFee); feeSource = 'RugCheck — transferFee'; }
+  if (feePct === null && Array.isArray(extensions)) {
+    const tfc = extensions.find((e) => e.extension === 'transferFeeConfig');
+    const bpsVals = [tfc?.olderTransferFee?.transferFeeBasisPoints, tfc?.newerTransferFee?.transferFeeBasisPoints, tfc?.transferFeeBasisPoints].map(Number).filter((n) => Number.isFinite(n));
+    if (bpsVals.length) { feePct = Math.max(...bpsVals) / 100; feeSource = 'Solana RPC — ekstensi Token-2022'; }
+  }
+  if (feePct === null && rpc?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') {
+    feePct = 0; feeSource = 'Solana RPC — program SPL Token klasik';
+  }
+  if (feePct !== null) {
+    ev('Fee transfer', feePct === 0 ? '0% — tidak ada fee' : feePct + '% dari setiap transfer', feeSource, `https://solscan.io/token/${mint}`, feePct > 0 ? 'failed' : 'ok');
+  } else {
+    ev('Fee transfer', 'Tidak dilaporkan', 'RugCheck + Solana RPC', '', 'failed');
+  }
+
+  // --- riwayat jual pool: suplemen perilaku. Gagal diambil = tidak ada baris.
+  if (trades && Number.isFinite(trades.total)) {
+    const ok = trades.sells > 0;
+    ev('Jual di riwayat pool', ok ? `${trades.sells} jual dari ${trades.total} trade terakhir` : `0 jual dari ${trades.total} trade terakhir`, 'GeckoTerminal — riwayat trade pool (publik)', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '', ok ? 'ok' : 'failed');
+  } else if (trades?.failed) {
+    ev('Jual di riwayat pool', 'Gagal diambil', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed');
+  }
+
+  // Simulasi jual, fee transfer, dan riwayat jual adalah BUKTI, bukan skor:
+  // kegagalan sesaat (kuote basi, RPC gangguan) tidak boleh membalik verdict.
   const signals = {
     liquidityUsd, top10Pct, mintAuthority, freezeAuthority,
     priceChange24h, poolAgeDays, holderCount,
@@ -203,7 +243,12 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
   const name = ia?.name || 'Token';
   const symbol = ia?.symbol || '';
   const unknownLines = [];
-  if (honeypot === 'unknown') unknownLines.push('Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia sebagai bukti.');
+  if (honeypot === 'unknown' && sellSim?.status !== 'ok' && sellSim?.status !== 'blocked') unknownLines.push('Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia sebagai bukti.');
+  if (sellSim?.status === 'ok') unknownLines.push('Simulasi jual hanya membuktikan token bisa dijual saat pemeriksaan ini, untuk jumlah yang diuji — aturan token masih bisa diubah pemilik sesudahnya.');
+  if (sellSim?.status === 'blocked') unknownLines.push('Simulasi jual gagal — ini bukan vonis honeypot: kuote bisa basi atau RPC sedang gangguan. Ulangi pemeriksaan sebelum memutuskan.');
+  if (feePct !== null && feePct > 0) unknownLines.push(`Fee transfer ${feePct}% memotong hasil setiap transfer/jual — perhitungkan sebelum memutuskan.`);
+  if (feePct === null) unknownLines.push('Fee transfer: tidak bisa diperiksa dari sumber yang menjawab saat pemeriksaan ini.');
+  if (trades && trades.total > 0 && trades.sells === 0) unknownLines.push('Riwayat pool tidak menunjukkan satu pun penjualan yang berhasil — pola ini pantas dicurigai, tapi bukan bukti honeypot.');
   if (!rug || rug.score === undefined) unknownLines.push('Skor RugCheck: suplemen tidak menjawab saat pemeriksaan ini.');
   if (!goplusData) unknownLines.push('GoPlus (sumber kedua untuk otoritas & metadata): tidak menjawab saat pemeriksaan ini.');
   if (creatorPct === null) unknownLines.push('Riwayat creator: tidak tersedia dari sumber yang dipakai agen.');
@@ -219,7 +264,7 @@ export function parseLiveCheck(mint, { info, tokenData, topHolders, pool, price,
     signals, verdict, score, breakdown, capped,
     conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
     moneyFraming: buildMoneyFraming(priceChange24h),
-    unknownLines, conflict, evidence, goplus,
+    unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null,
     pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
     price: { usd: priceUsd, change24h: priceChange24h },
     fetchedAt: new Date().toISOString(),
