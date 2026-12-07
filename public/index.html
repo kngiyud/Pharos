@@ -21,6 +21,7 @@
 </svg>
 <div class="phone">
   <header class="top">
+    <button type="button" id="btnDrawerTop" aria-label="Menu">≡</button>
     <img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token">
     <div class="brand">Agen Riset Token<small>Long Tail · AI Agents · Solana</small></div>
     <span class="mode-badge" id="modeBadge">…</span>
@@ -31,14 +32,8 @@
     Agen riset + monitoring. Bukan saran finansial. Tidak ada dompet, tidak ada eksekusi trading.
   </footer>
 </div>
-<nav class="bottom">
-  <div class="in">
-    <a href="#/" data-nav="home">Beranda</a>
-    <a href="#/pantau" data-nav="pantau">Pantauan</a>
-    <a href="#/riwayat" data-nav="riwayat">Riwayat</a>
-    <a href="#/peringatan" data-nav="peringatan">Peringatan<span class="n-badge" id="alertBadge" hidden></span></a>
-  </div>
-</nav>
+<div id="drawerOverlay"></div>
+<aside id="drawer" aria-label="Menu"><div class="drawer-head"><img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token"><b>Agen Riset Token</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div><div class="drawer-card" id="drawerCard"><b>Mode demo</b><p>Data contoh yang ditandai Recorded. Mode live memakai kunci CoinGecko dari .env.</p></div><div class="drawer-sec">MENU</div><a href="#/" data-nav="home"><span class="dic">💬</span>Beranda</a><a href="#/pantau" data-nav="pantau"><span class="dic">📌</span>Pantauan</a><a href="#/riwayat" data-nav="riwayat"><span class="dic">🕘</span>Riwayat</a><a href="#/peringatan" data-nav="peringatan"><span class="dic">🔔</span>Peringatan<span class="n-badge" id="alertBadge" hidden></span></a><div class="drawer-foot">Data by CoinGecko API · Bukan saran finansial.</div></aside>
 <div id="toastRoot"></div>
 <script src="app.js"></script>
 </body>
