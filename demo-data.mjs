@@ -76,12 +76,12 @@ DEMO_CHECKS[DEMO_MINT].evidence = [
   ev('Otoritas freeze', 'Dicabut', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + DEMO_MINT),
   ev('Harga 24 jam', '-18,2%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/bonk'),
   ev('Umur pool', '3 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
-  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'failed'),
-  ev('Fee transfer', 'Tidak dijalankan di mode demo', 'RugCheck + Solana RPC', '', 'failed'),
-  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed'),
-  ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'failed'),
+  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'unknown'),
+  ev('Fee transfer', 'Tidak dijalankan di mode demo', 'RugCheck + Solana RPC', '', 'unknown'),
+  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'unknown'),
+  ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'unknown'),
   ev('Skor RugCheck', '—', 'RugCheck — suplemen (gagal dijangkau)', '', 'failed'),
-  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'unknown'),
 ];
 
 DEMO_CHECKS[BONK_MINT] = demoCheck({
@@ -110,12 +110,12 @@ DEMO_CHECKS[BONK_MINT].evidence = [
   ev('Otoritas freeze', 'Dicabut', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + BONK_MINT),
   ev('Harga 24 jam', '+10,8%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/bonk'),
   ev('Umur pool', '219 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
-  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'failed'),
+  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'unknown'),
   ev('Fee transfer', '0% — tidak ada fee', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + BONK_MINT),
-  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed'),
+  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'unknown'),
   ev('Kontrol transfer', 'Tidak ada — program token tidak bisa memblokir jual', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + BONK_MINT),
   ev('Bagian creator', '0,0%', 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/bonk'),
-  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'unknown'),
 ];
 
 DEMO_CHECKS[JUP_MINT] = demoCheck({
@@ -144,11 +144,11 @@ DEMO_CHECKS[JUP_MINT].evidence = [
   ev('Otoritas freeze', 'Dicabut', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + JUP_MINT),
   ev('Harga 24 jam', '+18,5%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/jupiter-exchange-solana'),
   ev('Umur pool', '992 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg'),
-  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/jupiter-exchange-solana', 'failed'),
-  ev('Fee transfer', 'Tidak dilaporkan', 'RugCheck + Solana RPC', '', 'failed'),
-  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed'),
-  ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'failed'),
-  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'failed'),
+  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/jupiter-exchange-solana', 'unknown'),
+  ev('Fee transfer', 'Tidak dilaporkan', 'RugCheck + Solana RPC', '', 'unknown'),
+  ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'unknown'),
+  ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'unknown'),
+  ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'unknown'),
 ];
 
 // Daftar calon untuk kueri nama/ticker di mode demo.
