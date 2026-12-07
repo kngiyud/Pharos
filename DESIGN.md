@@ -123,8 +123,10 @@ user-facing headings.
 - **Evidence rows**: label muted left, value bold right; ledger gap 14px,
   preview gap 8px minimum. Foldable rows (`.evx`) reveal detail on tap.
 - **Scorebar**: 8px track (`--surface2`), gradient fill, score text beside it.
-- **Chart card**: bordered box, 24h/7d toggle, caption + "Chart live ↗" note
-  linking to GeckoTerminal. Demo mode shows an honest "unavailable" card.
+- **Chart card**: bordered box, 24h/7d toggle, caption + note linking to
+  GeckoTerminal. Demo mode shows the recorded Bonk/Jupiter OHLCV series
+  (labelled with its recording time); tokens without a recorded series keep
+  an honest "unavailable" card.
 - **Inputs**: 14px radius, `--surface` bg; focus border becomes `--grad2`.
 - **Mode badge**: pill; demo = amber text/border, live = green text/border.
   Never show a key. Tags `Recorded` (amber dashed) / `Live` (green dashed).

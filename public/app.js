@@ -76,6 +76,7 @@ const I18N_ID = {
   'chart.tf24h': '24 jam',
   'chart.tf7d': '7 hari',
   'chart.checkedAt': 'Diperiksa {label}',
+  'chart.recordedNote': 'Data contoh tercatat {label}',
   'chart.liveChart': 'Chart live ↗',
   'chart.changeUnavailable': 'perubahan tidak tersedia',
   'chart.per24h': '24 jam',
@@ -337,6 +338,7 @@ const I18N_EN = {
   'chart.tf24h': '24h',
   'chart.tf7d': '7d',
   'chart.checkedAt': 'Checked {label}',
+  'chart.recordedNote': 'Recorded sample data {label}',
   'chart.liveChart': 'Live chart ↗',
   'chart.changeUnavailable': 'change unavailable',
   'chart.per24h': '24h',
@@ -728,10 +730,13 @@ function chartHTML(check) {
     return '<div class="card"><h3>' + esc(t('chart.title')) + '</h3><p class="small muted" style="margin-top:6px">' + esc(check.recorded ? t('chart.unavailableDemo') : t('chart.unavailableLive')) + '</p></div>';
   }
   const poolAddr = check.pool && check.pool.address;
+  const note = (check.recorded && check.chart && check.chart.recordedAt)
+    ? esc(t('chart.recordedNote', { label: check.chart.recordedAt }))
+    : esc(t('chart.checkedAt', { label: check.fetchedAtLabel }));
   return '<div class="card"><h3>' + esc(t('chart.title')) + '</h3>'
     + '<div class="tfrow"><button class="tf' + (chartTf === 'hour' ? ' on' : '') + '" data-tf="hour">' + esc(t('chart.tf24h')) + '</button><button class="tf' + (chartTf === 'day' ? ' on' : '') + '" data-tf="day">' + esc(t('chart.tf7d')) + '</button></div>'
     + '<div class="chartbox"><div id="chartBox">' + chartSVG(check) + '</div><div class="chartcap" id="chartCap">' + chartCap(check) + '</div></div>'
-    + '<div class="chartnote">' + esc(t('chart.checkedAt', { label: check.fetchedAtLabel })) + (poolAddr ? ' · <a href="https://www.geckoterminal.com/solana/pools/' + esc(poolAddr) + '" target="_blank" rel="noopener">' + esc(t('chart.liveChart')) + '</a>' : '') + '</div></div>';
+    + '<div class="chartnote">' + note + (poolAddr ? ' · <a href="https://www.geckoterminal.com/solana/pools/' + esc(poolAddr) + '" target="_blank" rel="noopener">' + esc(t('chart.liveChart')) + '</a>' : '') + '</div></div>';
 }
 
 function renderChart(check) {

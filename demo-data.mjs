@@ -8,6 +8,15 @@
 export const DEMO_TIME = '2026-12-06T09:41:00+07:00';
 export const DEMO_TIME_LABEL = '6 Des 2026, 09:41 WIB';
 
+// Chart contoh tercatat — CoinGecko Pro OHLCV, direkam 7 Des 2026, 10:54 WIB
+// (pool Bonk 5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9, pool Jupiter
+// C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg). Format SAMA dengan ohlcvFetch
+// di server.mjs: [label WIB, harga penutup]. Hanya Bonk + Jupiter yang punya
+// chart tercatat; XYZ fiktif, chart-nya tetap 'tidak tersedia' dengan jujur.
+const RECORDED_CHART_BONK = { hour: [["11:00",0.0000017464092187432188],["12:00",0.0000017399296411541667],["13:00",0.0000017509951418130929],["14:00",0.000001762705818998144],["15:00",0.0000017492598948626153],["16:00",0.0000017759401555426767],["17:00",0.0000017853843197732156],["18:00",0.000001806933820833433],["19:00",0.0000018637574656006684],["20:00",0.0000018577842449867178],["21:00",0.0000018603661074901686],["22:00",0.0000018821339020465818],["23:00",0.0000018976331774507547],["00:00",0.000001894394205598841],["01:00",0.0000018732513670987458],["02:00",0.0000018789118954398561],["03:00",0.000001874350890838065],["04:00",0.000001862084619078938],["05:00",0.0000018508869453674597],["06:00",0.0000018725532209693775],["07:00",0.000001882659099643509],["08:00",0.0000018857038712543178],["09:00",0.00000191210249802596],["10:00",0.000001905687452980991]], day: [["1 Des",0.0000021278764356565058],["2 Des",0.0000020911346690308706],["3 Des",0.00000205717282727],["4 Des",0.0000016994990121334145],["5 Des",0.0000017471000877466542],["6 Des",0.0000018725532209693775],["7 Des",0.000001905687452980991]], recordedAt: '7 Des 2026, 10:54 WIB' };
+const RECORDED_CHART_JUP = { hour: [["11:00",0.19348727835534363],["12:00",0.1932073654925911],["13:00",0.19379891096111296],["14:00",0.1945482533767585],["15:00",0.19251196307933094],["16:00",0.19543650395743475],["17:00",0.20156730637284764],["18:00",0.2045685619416088],["19:00",0.2104856112612014],["20:00",0.21031941901906986],["21:00",0.21208257466447247],["22:00",0.21444535384833294],["23:00",0.2169312587537412],["00:00",0.2137626487752966],["01:00",0.21187660390480187],["02:00",0.21207525931749976],["03:00",0.21411650214692332],["04:00",0.21244632662131538],["05:00",0.2093895643484557],["06:00",0.21197121811523983],["07:00",0.2113257870487034],["08:00",0.21124135612829614],["09:00",0.2120510046510751],["10:00",0.2128866551311543]], day: [["1 Des",0.2390745679883904],["2 Des",0.2294495618631608],["3 Des",0.23753173805494868],["4 Des",0.1949997456097001],["5 Des",0.1938107969019334],["6 Des",0.21197121811523983],["7 Des",0.2128866551311543]], recordedAt: '7 Des 2026, 10:54 WIB' };
+
+
 export const DEMO_MINT = '7xKqD9fD2mNpQrStUvWxYzAbCdEfGhJjKmMnPpQrStUv';
 export const BONK_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 export const JUP_MINT = 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN';
@@ -21,7 +30,7 @@ const ev = (label, value, source, url, status = 'ok') => ({
   time: DEMO_TIME_LABEL,
 });
 
-function demoCheck({ address, name, symbol, imageUrl, signals, pool, price, verdict, score, breakdown, unknownLines, conflict }) {
+function demoCheck({ address, name, symbol, imageUrl, signals, pool, price, verdict, score, breakdown, unknownLines, conflict, chart }) {
   return {
     recorded: true,
     token: { address, name, symbol, decimals: 5, gtVerified: true, gtScore: 75.6, poolAddress: pool.address, dex: pool.dex, imageUrl: imageUrl || null },
@@ -33,6 +42,7 @@ function demoCheck({ address, name, symbol, imageUrl, signals, pool, price, verd
     moneyFraming: null,
     unknownLines,
     conflict: conflict || null,
+    chart: chart || null,
     evidence: [],
     pool,
     price,
@@ -98,6 +108,7 @@ DEMO_CHECKS[BONK_MINT] = demoCheck({
   price: { usd: 0.00001881, change24h: 10.8 },
   verdict: 'WATCH', score: 30,
   breakdown: [{ points: 10, reason: 'Likuiditas sedang ($184,912)' }, { points: 20, reason: '10 holder terbesar memegang 40,8%' }],
+  chart: RECORDED_CHART_BONK,
   unknownLines: [
     'Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia.',
   ],
@@ -133,6 +144,7 @@ DEMO_CHECKS[JUP_MINT] = demoCheck({
   price: { usd: 0.42, change24h: 18.5 },
   verdict: 'WATCH', score: 30,
   breakdown: [{ points: 30, reason: '10 holder terbesar memegang 64,7%' }],
+  chart: RECORDED_CHART_JUP,
   unknownLines: [
     'Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia.',
   ],
