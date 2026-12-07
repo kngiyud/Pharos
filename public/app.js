@@ -708,6 +708,96 @@ function pokeLeniIdle() {
   leniIdleTimer = setTimeout(() => document.body.classList.add('leni-idle'), 6000);
 }
 
+/* Leni pindah (B): satu Leni berbagi — terbang dari header ke kartu laporan
+   yang sedang terlihat, kembali ke header saat tidak ada laporan terlihat.
+   Wajah ikut konteks: base di header, wajah verdict di kartu. */
+const leniShared = document.createElement('span');
+leniShared.id = 'leniFly';
+leniShared.setAttribute('aria-hidden', 'true');
+leniShared.innerHTML = LENI.base;
+const leniFlight = { slot: null, original: '', busy: false };
+function leniEnsure() {
+  if (!document.contains(leniShared)) {
+    leniShared.innerHTML = LENI.base;
+    const home = document.getElementById('headerLeni');
+    if (home) home.appendChild(leniShared);
+    leniFlight.slot = null;
+    leniFlight.original = '';
+  }
+  return leniShared;
+}
+function leniFlipMove(node, parent, faceHTML, start) {
+  node.innerHTML = faceHTML;
+  parent.appendChild(node);
+  const home = document.getElementById('headerLeni');
+  if (home) home.classList.toggle('leni-away', parent !== home);
+  const end = node.getBoundingClientRect();
+  const dx = start.left - end.left;
+  const dy = start.top - end.top;
+  const sx = (start.width || end.width) / (end.width || 1);
+  const sy = (start.height || end.height) / (end.height || 1);
+  if ((!dx && !dy && sx === 1 && sy === 1) || !start.width) return;
+  leniFlight.busy = true;
+  node.style.transformOrigin = 'top left';
+  node.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx + ',' + sy + ')';
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    node.classList.add('leni-anim');
+    node.style.transform = '';
+    setTimeout(() => { node.classList.remove('leni-anim'); leniFlight.busy = false; leniDecide(); }, 650);
+  }));
+}
+function leniFlyTo(slot) {
+  if (leniFlight.slot === slot || leniFlight.busy) return;
+  const node = leniEnsure();
+  const start = node.getBoundingClientRect();
+  const prev = leniFlight.slot;
+  if (prev && prev !== slot) {
+    if (node.parentNode === prev) prev.removeChild(node);
+    if (prev.isConnected && leniFlight.original) prev.innerHTML = leniFlight.original;
+  }
+  leniFlight.original = slot.innerHTML;
+  leniFlight.slot = slot;
+  slot.innerHTML = '';
+  leniFlipMove(node, slot, leniFlight.original, start);
+}
+function leniFlyHome() {
+  const home = document.getElementById('headerLeni');
+  if (!home || leniFlight.busy) return;
+  if (!leniFlight.slot && home.contains(leniShared)) return;
+  const node = leniEnsure();
+  const start = node.getBoundingClientRect();
+  const prev = leniFlight.slot;
+  if (prev) {
+    if (node.parentNode === prev) prev.removeChild(node);
+    if (prev.isConnected && leniFlight.original) prev.innerHTML = leniFlight.original;
+  }
+  leniFlight.slot = null;
+  leniFlight.original = '';
+  leniFlipMove(node, home, LENI.base, start);
+}
+let leniObserver = null;
+const leniVisibleSlots = new Set();
+function leniDecide() {
+  if (leniFlight.busy) return;
+  const slots = [...document.querySelectorAll('.memo-leni .mascot')];
+  const target = slots.filter((s) => leniVisibleSlots.has(s)).at(-1) || null;
+  if (target) leniFlyTo(target); else leniFlyHome();
+}
+function watchLeniSlots() {
+  if (typeof IntersectionObserver === 'undefined') return;
+  if (leniObserver) leniObserver.disconnect();
+  leniVisibleSlots.clear();
+  leniObserver = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) leniVisibleSlots.add(e.target);
+      else leniVisibleSlots.delete(e.target);
+    });
+    leniDecide();
+  }, { threshold: 0.4 });
+  document.querySelectorAll('.memo-leni .mascot').forEach((s) => leniObserver.observe(s));
+  leniDecide();
+}
+
 function unknownBlock(check) {
   if (!check.unknownLines || !check.unknownLines.length) return '';
   return '<div class="unknown"><b>' + esc(t('unknown.title')) + '</b><ul>'
@@ -1044,6 +1134,7 @@ function renderChatMsgs() {
   const box = $('#chatMsgs');
   if (!box) return;
   box.innerHTML = state.chatLog.map(chatEntryHTML).join('');
+  watchLeniSlots();
 }
 
 function chatScroll() {
@@ -1891,12 +1982,13 @@ function route() {
   else if (h === '#/peringatan') renderAlerts();
   else if (h === '#/pengaturan') renderSettings();
   else renderChat();
+  watchLeniSlots();
 }
 
 function openDrawer() { leniIdleOff(); document.body.classList.add('drawer-open'); }
 function closeDrawer() { document.body.classList.remove('drawer-open'); pokeLeniIdle(); }
 const headerLeniEl = document.getElementById('headerLeni');
-if (headerLeniEl) headerLeniEl.innerHTML = LENI.base;
+if (headerLeniEl) headerLeniEl.appendChild(leniShared);
 document.addEventListener('pointerdown', pokeLeniIdle, { passive: true });
 document.addEventListener('keydown', pokeLeniIdle);
 document.addEventListener('input', pokeLeniIdle);
