@@ -24,6 +24,25 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const DATA_FILE = path.join(__dirname, 'data.json');
+// Muat .env (bila ada) ke process.env — tanpa dependensi, sesuai langkah
+// mode live di README. Hanya baris KEY=VALUE sederhana; komentar (#) dan
+// baris kosong dilewati; nilai boleh dikutip. Environment yang sudah disetel
+// tidak ditimpa. File .env ditutupi .gitignore dan tidak pernah dibaca klien.
+try {
+  const envText = fs.readFileSync(path.join(__dirname, '.env'), 'utf8');
+  for (const line of envText.split('\n')) {
+    const s = line.trim();
+    if (!s || s.startsWith('#')) continue;
+    const eq = s.indexOf('=');
+    if (eq <= 0) continue;
+    const key = s.slice(0, eq).trim();
+    if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) continue;
+    if (process.env[key] !== undefined && process.env[key] !== '') continue;
+    let val = s.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) val = val.slice(1, -1);
+    process.env[key] = val;
+  }
+} catch { /* tidak ada .env: tetap jalan, mode demo bila kunci kosong */ }
 const PORT = Number(process.env.PORT || 3000);
 const CG_KEY = process.env.COINGECKO_API_KEY || '';
 const CG_HOST = 'https://pro-api.coingecko.com/api/v3';
