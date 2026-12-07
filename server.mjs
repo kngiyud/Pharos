@@ -43,6 +43,10 @@ const nowLabel = () =>
   new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':') + ' WIB';
 
 // ---------- state ----------
+// Pengaturan server: peringatan otomatis + interval pantauan. Default
+// alertsEnabled=true, watchIntervalMin=15. Di mode demo in-memory saja
+// (saveState() no-op di demo) — konsisten dengan history/watch.
+const DEFAULT_SETTINGS = { alertsEnabled: true, watchIntervalMin: 15 };
 let state;
 if (MODE === 'demo') {
   state = {
@@ -50,15 +54,20 @@ if (MODE === 'demo') {
     watch: structuredClone(DEMO_WATCH),
     alerts: structuredClone(DEMO_ALERTS),
     alertKeys: new Set(),
+    settings: { ...DEFAULT_SETTINGS },
   };
 } else {
-  state = { history: [], watch: [], alerts: [], alertKeys: new Set() };
+  state = { history: [], watch: [], alerts: [], alertKeys: new Set(), settings: { ...DEFAULT_SETTINGS } };
   try {
     const saved = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
     state.history = saved.history || [];
     state.watch = saved.watch || [];
     state.alerts = saved.alerts || [];
     state.alertKeys = new Set(saved.alertKeys || []);
+    if (saved.settings && typeof saved.settings.alertsEnabled === 'boolean'
+      && [5, 15, 30, 60].includes(saved.settings.watchIntervalMin)) {
+      state.settings = { ...saved.settings };
+    }
   } catch { /* mulai kosong */ }
 }
 function saveState() {
@@ -69,6 +78,7 @@ function saveState() {
       watch: state.watch,
       alerts: state.alerts.slice(0, 200),
       alertKeys: [...state.alertKeys].slice(-500),
+      settings: state.settings,
     }, null, 2));
   } catch { /* penyimpanan gagal: tetap jalan di memori */ }
 }
@@ -372,7 +382,10 @@ async function recheckWatchlist() {
         watched.prevVerdict = prevVerdict;
         watched.prevScore = prevScore;
       }
-      const fresh = applyAlertsFor(check, prevSignals, prevPriceUsd);
+      // Gate peringatan: bila alertsEnabled nonaktif, pantauan otomatis
+      // tidak membuat peringatan BARU — harga/pantauan/riwayat tetap
+      // diperbarui di bawah. Periksa manual tidak lewat jalur ini.
+      const fresh = state.settings.alertsEnabled ? applyAlertsFor(check, prevSignals, prevPriceUsd) : [];
       if (watched) {
         watched.verdict = check.verdict;
         watched.score = check.score;
@@ -483,6 +496,25 @@ const server = http.createServer(async (req, res) => {
         ? 'Mode demo: kunci COINGECKO_API_KEY tidak disetel. Semua data adalah contoh yang ditandai Recorded.'
         : 'Mode live: data diambil dari CoinGecko Pro API + Solana RPC + RugCheck.',
     });
+  }
+
+  if (p === '/api/settings' && req.method === 'GET') {
+    return sendJson(res, 200, { settings: state.settings, recorded: MODE === 'demo' });
+  }
+
+  if (p === '/api/settings' && req.method === 'POST') {
+    const body = await readBody(req);
+    if (body.alertsEnabled !== undefined && typeof body.alertsEnabled !== 'boolean') {
+      return sendJson(res, 400, { error: 'alertsEnabled harus boolean.' });
+    }
+    if (body.watchIntervalMin !== undefined && ![5, 15, 30, 60].includes(body.watchIntervalMin)) {
+      return sendJson(res, 400, { error: 'watchIntervalMin harus salah satu dari 5, 15, 30, 60.' });
+    }
+    if (body.alertsEnabled !== undefined) state.settings.alertsEnabled = body.alertsEnabled;
+    if (body.watchIntervalMin !== undefined) state.settings.watchIntervalMin = body.watchIntervalMin;
+    saveState();
+    if (MODE === 'live') startWatchTimer();
+    return sendJson(res, 200, { ok: true, settings: state.settings });
   }
 
   if (p === '/api/candidates' && req.method === 'GET') {
@@ -726,6 +758,14 @@ const server = http.createServer(async (req, res) => {
 
   if (p === '/api/watch' && req.method === 'DELETE') {
     const address = (url.searchParams.get('address') || '').trim();
+    // Tanpa parameter address: hapus SEMUA pantauan. Peringatan dan riwayat
+    // tidak ikut terhapus. Dengan ?address=...: perilaku lama, hapus satu.
+    if (!address) {
+      const cleared = state.watch.length;
+      state.watch = [];
+      saveState();
+      return sendJson(res, 200, { ok: true, cleared });
+    }
     state.watch = state.watch.filter((w) => w.address !== address);
     saveState();
     return sendJson(res, 200, { ok: true });
@@ -760,12 +800,16 @@ const server = http.createServer(async (req, res) => {
   res.end(JSON.stringify({ error: 'not found' }));
 });
 
-// Pantauan otomatis tiap 15 menit — hanya mode live; berhenti bila aplikasi mati.
-if (MODE === 'live') {
-  setInterval(() => {
+// Pantauan otomatis — hanya mode live; berhenti bila aplikasi mati.
+// Interval diambil dari settings; ganti interval = jadwal ulang.
+let watchTimer = null;
+function startWatchTimer() {
+  if (watchTimer) clearInterval(watchTimer);
+  watchTimer = setInterval(() => {
     recheckWatchlist().catch(() => {});
-  }, 15 * 60 * 1000).unref();
+  }, state.settings.watchIntervalMin * 60 * 1000).unref();
 }
+if (MODE === 'live') startWatchTimer();
 
 server.listen(PORT, () => {
   console.log(`Agen Riset Token jalan di http://localhost:${PORT} (mode: ${MODE})`);

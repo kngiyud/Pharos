@@ -23,17 +23,17 @@
   <header class="top">
     <button type="button" id="btnDrawerTop" aria-label="Menu">≡</button>
     <img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token">
-    <div class="brand">Agen Riset Token<small>Long Tail · AI Agents · Solana</small></div>
+    <div class="brand"><span data-i18n="shell.brand">Agen Riset Token</span><small>Long Tail · AI Agents · Solana</small></div>
     <span class="mode-badge" id="modeBadge">…</span>
   </header>
   <main id="view"></main>
-  <footer class="foot">
+  <footer class="foot" id="footEl">
     Data by CoinGecko API · Verdict dihitung agen dari data di atas, bukan dari CoinGecko.<br>
     Agen riset + monitoring. Bukan saran finansial. Tidak ada dompet, tidak ada eksekusi trading.
   </footer>
 </div>
 <div id="drawerOverlay"></div>
-<aside id="drawer" aria-label="Menu"><div class="drawer-head"><img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token"><b>Agen Riset Token</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div><div class="drawer-card" id="drawerCard"><b>Mode demo</b><p>Data contoh yang ditandai Recorded. Mode live memakai kunci CoinGecko dari .env.</p></div><div class="drawer-sec">MENU</div><a href="#/" data-nav="home"><span class="dic">💬</span>Beranda</a><a href="#/pantau" data-nav="pantau"><span class="dic">📌</span>Pantauan</a><a href="#/riwayat" data-nav="riwayat"><span class="dic">🕘</span>Riwayat</a><a href="#/peringatan" data-nav="peringatan"><span class="dic">🔔</span>Peringatan<span class="n-badge" id="alertBadge" hidden></span></a><div class="drawer-sec">PENGATURAN</div><a href="#/pengaturan" data-nav="pengaturan"><span class="dic">⚙️</span>Pengaturan</a><div class="drawer-foot">Data by CoinGecko API · Bukan saran finansial.</div></aside>
+<aside id="drawer" aria-label="Menu"><div class="drawer-head"><img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token"><b data-i18n="shell.brand">Agen Riset Token</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div><div class="drawer-card" id="drawerCard"><b>Mode demo</b><p>Data contoh yang ditandai Recorded. Mode live memakai kunci CoinGecko dari .env.</p></div><div class="drawer-sec" data-i18n="shell.menu">MENU</div><a href="#/" data-nav="home"><span class="dic">💬</span><span data-i18n="nav.home">Beranda</span></a><a href="#/pantau" data-nav="pantau"><span class="dic">📌</span><span data-i18n="nav.watch">Pantauan</span></a><a href="#/riwayat" data-nav="riwayat"><span class="dic">🕘</span><span data-i18n="nav.history">Riwayat</span></a><a href="#/peringatan" data-nav="peringatan"><span class="dic">🔔</span><span data-i18n="nav.alerts">Peringatan</span><span class="n-badge" id="alertBadge" hidden></span></a><div class="drawer-sec" data-i18n="shell.settingsSec">PENGATURAN</div><a href="#/pengaturan" data-nav="pengaturan"><span class="dic">⚙️</span><span data-i18n="nav.settings">Pengaturan</span></a><div class="drawer-foot" data-i18n="shell.drawerFoot">Data by CoinGecko API · Bukan saran finansial.</div></aside>
 <div id="toastRoot"></div>
 <script src="app.js"></script>
 </body>

@@ -239,9 +239,18 @@ Catatan jujur:
   dibuat (lihat Batasan).
 - **Status wajib:** total gagal → TAK DIKETAHUI; sebagian gagal → memo dengan
   baris gagal; tidak ada hasil → layar khusus; pantauan kosong → status kosong.
+- **Pengaturan** (layar `#/pengaturan`, dari panel geser): pilihan bahasa
+  tampilan Indonesia/Inggris (tersimpan di `localStorage` perangkat, langsung
+  berlaku); tombol peringatan otomatis on/off — bila nonaktif, pantauan
+  otomatis tidak menulis peringatan baru, tapi harga dan pantauan tetap
+  diperbarui dan periksa manual tidak berubah; interval pantauan 5/15/30/60
+  menit (tersimpan di server, berlaku di mode live); hapus semua pantauan
+  (dengan konfirmasi; peringatan dan riwayat tidak ikut terhapus); mode data;
+  hapus riwayat; tentang. Semua label/kontrol bilingual.
 
-Penyimpanan (mode live): riwayat, pantauan, dan log peringatan disimpan di
-`data.json` di folder aplikasi (ditutupi `.gitignore`, tidak ikut repo).
+Penyimpanan (mode live): riwayat, pantauan, log peringatan, dan **pengaturan
+peringatan/interval** disimpan di `data.json` di folder aplikasi (ditutupi
+`.gitignore`, tidak ikut repo). Di mode demo semua state hanya di memori.
 Pemantauan berhenti bila aplikasi dimatikan — tidak ada server yang selalu
 jalan.
 
@@ -329,6 +338,19 @@ jalan.
     bawah digeser agar tidak menutupi label; placeholder input ambang
     dipendekkan agar tidak terpotong. Tidak ada fitur baru, desain dan Leni
     tidak disentuh.
+12. **Bahasa Inggris hanya untuk teks antarmuka.** Pilihan bahasa di
+    Pengaturan menerjemahkan semua label, tombol, dan pesan aplikasi di
+    sisi klien, tetapi prosa yang dihasilkan server tetap Bahasa Indonesia:
+    detail peringatan, teks penjelasan sederhana, kesimpulan memo, alasan
+    skor, framing uang, catatan calon token, dan note mode data. Ini
+    disengaja pada pass ini — server tidak diubah untuk itu.
+13. **Gate peringatan dan interval pantauan belum terbukti end-to-end.**
+    Endpoint `/api/settings`, penyimpanan state, gate di jalur pantauan
+    otomatis, dan penjadwalan ulang timer sudah diverifikasi lewat
+    endpoint dan pembacaan kode, tetapi pantauan otomatis hanya berjalan
+    di mode live — pembuktian bahwa toggle benar-benar menghentikan
+    peringatan baru dan interval baru benar-benar dipakai timer butuh
+    live run dengan kunci CoinGecko (langkah Kang), dan belum dilakukan.
 
 ## Keamanan
 
