@@ -176,7 +176,7 @@ function evidencePreviewHTML(check) {
     const det = esc(plainSource(e.source)) + ' · ' + esc(e.time)
       + (e.status === 'failed' ? '<br>Tidak tersedia / gagal — ditulis jujur, bukan karangan.' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
-    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(plainLabel(e.label)) + ':</b> ' + esc(plainValue(e)) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
+    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><span class="ric">' + rowIcon(e) + '</span> <b>' + esc(plainLabel(e.label)) + ':</b> ' + esc(plainValue(e)) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
   }).join('');
   return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk sumbernya. Lengkapnya di “Lihat bukti lengkap”.</p>' + rows + '</div>';
 }
@@ -620,14 +620,51 @@ function plainSource(s) {
   return base.replace('Jupiter Ultra', 'Jupiter');
 }
 
+// Simbol per baris bukti — kunci = label teknis dari engine.
+const ROW_ICONS = {
+  'Likuiditas pool': '💧',
+  '10 holder terbesar': '👥',
+  'Jumlah holder': '🧍',
+  'Otoritas mint': '🖨️',
+  'Otoritas freeze': '❄️',
+  'Ekstensi Token-2022': '🧩',
+  'Umur pool': '📅',
+  'Honeypot': '🪤',
+  'Skor RugCheck': '⭐',
+  'LP terkunci (RugCheck)': '🔒',
+  'Risiko RugCheck': '⚠️',
+  'GoPlus — bisa mint': '🖨️',
+  'GoPlus — bisa dibekukan': '❄️',
+  'GoPlus — metadata bisa diubah': '✏️',
+  'GoPlus — transfer hook': '🔗',
+  'GoPlus — suplemen': '🔎',
+  'Fee transfer': '✂️',
+  'Jual di riwayat pool': '💸',
+  'Kontrol transfer': '🚫',
+  'Bagian creator': '👤',
+};
+function rowIcon(e) {
+  if (e.label === 'Harga 24 jam') {
+    const v = String(e.value || '').trim();
+    if (v.startsWith('-')) return '📉';
+    if (v.startsWith('+')) return '📈';
+    return '📊';
+  }
+  return ROW_ICONS[e.label] || '🔍';
+}
+function scoreBarColor(score) {
+  return score <= 19 ? 'linear-gradient(90deg,#4ADE80,#14B8A6)' : (score <= 54 ? 'linear-gradient(90deg,#FBBF24,#F59E0B)' : '#F87171');
+}
+
 function renderEvidence() {
   const check = state.currentCheck;
   if (!check) { location.hash = '#/'; return; }
-  const rows = (check.evidence || []).map((e) => '<div class="ev-row"><span><b>' + esc(plainLabel(e.label)) + '</b><br><span class="muted small">' + esc(plainSource(e.source)) + ' · ' + esc(e.time) + '</span></span><span class="rv">' + esc(plainValue(e))
+  const rows = (check.evidence || []).map((e) => '<div class="ev-row"><span><span class="ric">' + rowIcon(e) + '</span> <b>' + esc(plainLabel(e.label)) + '</b><br><span class="muted small">' + esc(plainSource(e.source)) + ' · ' + esc(e.time) + '</span></span><span class="rv">' + esc(plainValue(e))
     + (e.url ? '<a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '')
     + (e.status === 'failed' ? '<span class="st-failed"><br>Tidak tersedia / gagal</span>' : '') + '</span></div>').join('');
   const breakdown = (check.breakdown || []).map((b) => '<div class="kv"><span>' + esc(b.reason) + '</span><b>+' + b.points + '</b></div>').join('');
   view.innerHTML = '<h1>Bukti</h1><p class="lead">Di bawah ini semua pemeriksaan yang Mus lakukan, ditulis dengan bahasa sederhana. Yang gagal ditulis jujur. ' + esc(check.token.name) + ' ' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</p>'
+    + '<div class="scorebar" style="margin-top:2px"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + scoreBarColor(check.score) + '"></i></div><p class="small muted">Skor ' + check.score + '/100</p>'
     + conflictBlock(check)
     + '<div class="card"><h3>Semua pemeriksaan</h3>' + rows + '</div>'
     + '<div class="card"><h3>Kenapa verdictnya begini</h3><div style="margin-top:6px">' + (breakdown || '<p class="small muted">Tidak ada faktor risiko yang terpicu — skor 0.</p>') + '</div>'
