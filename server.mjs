@@ -653,6 +653,13 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { history: state.history, recorded: MODE === 'demo' });
   }
 
+  if (p === '/api/history' && req.method === 'DELETE') {
+    const cleared = state.history.length;
+    state.history = [];
+    saveState();
+    return sendJson(res, 200, { ok: true, cleared });
+  }
+
   if (p === '/api/watch' && req.method === 'GET') {
     return sendJson(res, 200, { watch: state.watch, alerts: state.alerts, recorded: MODE === 'demo' });
   }

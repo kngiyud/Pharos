@@ -864,6 +864,40 @@ async function renderHistory() {
   }
 }
 
+async function renderSettings() {
+  view.innerHTML = '<h1>Pengaturan</h1><p class="lead">Pengaturan aplikasi ini. Tidak ada dompet, tidak ada kunci — kunci CoinGecko hanya dibaca server dari .env.</p>'
+    + '<div class="card"><h3>Mode data</h3><p class="small" id="setMode"><span class="spin"></span> Memuat…</p></div>'
+    + '<div class="card"><h3>Riwayat pemeriksaan</h3><p class="small muted">Menghapus semua entri riwayat di perangkat ini. Pantauan tidak ikut terhapus.</p><button class="ghost-btn" id="clearHistoryBtn">Hapus riwayat</button><p class="small" id="clearHistoryStatus" style="margin-top:8px"></p></div>'
+    + '<div class="card"><h3>Tentang</h3><p class="small">Agen Riset Token — Long Tail · AI Agents · Solana. Memeriksa likuiditas, holder, otoritas, dan honeypot dari data CoinGecko, Solana RPC, RugCheck, GoPlus, dan Jupiter, lalu memberi kesimpulan berbahasa sederhana.</p><p class="small muted" style="margin-top:8px">Bukan saran finansial. Verdict dihitung agen dari data di atas, bukan dari CoinGecko.</p></div>';
+  try {
+    const st = state.status || await api('/api/status');
+    state.status = st;
+    const el = $('#setMode');
+    if (el) {
+      if (st.mode === 'live') {
+        const srcs = Object.entries(st.sources || {}).filter(([, v]) => v).map(([k]) => k).join(', ');
+        el.textContent = st.note + (srcs ? ' Sumber aktif: ' + srcs + '.' : '');
+      } else {
+        el.textContent = st.note;
+      }
+    }
+  } catch {
+    const el = $('#setMode');
+    if (el) el.textContent = 'Mode tidak bisa dimuat.';
+  }
+  $('#clearHistoryBtn').onclick = async () => {
+    if (!confirm('Hapus semua riwayat pemeriksaan?')) return;
+    const statusEl = $('#clearHistoryStatus');
+    statusEl.textContent = 'Menghapus…';
+    try {
+      const r = await api('/api/history', { method: 'DELETE' });
+      statusEl.textContent = 'Riwayat dihapus (' + r.cleared + ' entri).';
+    } catch (e) {
+      statusEl.textContent = 'Gagal menghapus: ' + e.message;
+    }
+  };
+}
+
 async function renderWatch() {
   view.innerHTML = '<h1>Pantauan</h1><p class="lead">Token yang dipantau diperiksa ulang tiap 15 menit selama aplikasi jalan. Peringatan masuk ke log, tanpa duplikat.</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> Memuat…</p>';
   try {
@@ -985,7 +1019,8 @@ function route() {
     a.classList.toggle('on', (key === 'home' && (h === '#/' || h === '#/memo' || h === '#/bukti' || h === '#/jelaskan' || h === '#/bandingkan'))
       || (key === 'pantau' && h === '#/pantau')
       || (key === 'riwayat' && h === '#/riwayat')
-      || (key === 'peringatan' && h === '#/peringatan'));
+      || (key === 'peringatan' && h === '#/peringatan')
+      || (key === 'pengaturan' && h === '#/pengaturan'));
   });
   window.scrollTo(0, 0);
   if (h === '#/') renderChat();
@@ -996,6 +1031,7 @@ function route() {
   else if (h === '#/riwayat') renderHistory();
   else if (h === '#/pantau') renderWatch();
   else if (h === '#/peringatan') renderAlerts();
+  else if (h === '#/pengaturan') renderSettings();
   else renderChat();
 }
 
