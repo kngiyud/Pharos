@@ -1,6 +1,6 @@
-# DESIGN.md — Long Tail · Agen Riset Token
+# DESIGN.md — Pharos (Long Tail · AI Agents)
 
-Design system for the Long Tail token due-diligence agent (Superteam × CoinGecko,
+Design system for the Pharos token due-diligence agent (Superteam × CoinGecko,
 AI Agents track). This file is the visual source of truth agents read before
 changing any UI. Tokens below are copied from `public/styles.css` (`:root`);
 if this file and the CSS disagree, the CSS wins and this file must be fixed.
@@ -85,18 +85,20 @@ user-facing headings.
 
 ## 4. Component Stylings
 
-- **Logo** (`public/logo.svg`, 34px in header + drawer, favicon): "Keluarga
-  Leni" — mint disc, two slanted dark pill eyes (Leni's eye language), open
-  gradient ring. No text inside the mark. Source kept at
-  `~/workspace/longtail/gambaran-logo/arah-b-keluarga-leni.svg`; the previous
-  R1 "Cincin Vonis" is kept at `~/workspace/longtail/logo-r1-cincin.svg`.
+- **Logo** (`public/logo.png`, 34px in header + drawer, favicon): "Pharos" —
+  dark Mint Dalam circle, one handwritten "P" in the mint gradient
+  (`#4ADE80 → #14B8A6`). Circle shape follows the Muse app icon. The
+  previous "Keluarga Leni" mark is kept at
+  `~/workspace/longtail/gambaran-logo/arah-b-keluarga-leni.svg`; R1
+  "Cincin Vonis" is kept at `~/workspace/longtail/logo-r1-cincin.svg`.
 - **Mascot Leni**: mouthless mint sphere; expressions by eyes ONLY.
   Base = slanted pills; LOW = senang arcs; WATCH = waspada lirik (sideways
   glance); HIGH = serius tegak (upright). Faces are inlined in `app.js`
   (`LENI`, `leniFace()`); sources: `leni-v4c-mint.svg`,
   `leni-c-senang-nomulut.svg`, `leni-c-khawatir-lirik.svg`,
-  `leni-c-serius-tegak.svg`. Sizes: 52px beside bubbles, 56px in memo hero,
-  28px chat mini. Bob animation (`translateY -5px`, 3s) + blink (4.2s);
+  `leni-c-serius-tegak.svg`. Sizes: 52px beside bubbles, 56px in memo hero.
+  Chat rows carry no avatar — one 56px Leni header (`.leni-top`, face +
+  "Leni" name pill) is centered at the top of the thread. Bob animation
   both off under `prefers-reduced-motion`.
 - **Cards**: 17px radius, 1px `--border`, padding 14px, margin-top 12px,
   shadow `0 18px 40px rgba(0,0,0,.5)` + inset top highlight
@@ -137,7 +139,7 @@ user-facing headings.
 - `.phone`: max-width 430px, centered, side padding 16px, `min-height:
   100dvh`, flex column. Content never wider; no breakpoints by design.
 - Header: 40px round drawer button, 34px logo, brand (name + sub-line
-  "Long Tail · AI Agents · Solana"), mode badge right.
+  "Token Research Agent · Solana"), mode badge right.
 - Chat-first home: greeting bubble → example chips → candidates → full-address
   confirm → 5-step progress → memo card. Pasting a raw address skips the
   candidate/confirm steps.
@@ -214,18 +216,18 @@ Quick reference (copy the values, don't paraphrase them):
   muted `#93A996` · gradient `#4ADE80 → #14B8A6` · danger `#F87171` ·
   warn `#FBBF24` · safe `#4ADE80` · border `rgba(255,255,255,.09)`.
 - Font: system stack, 15px/1.55. Radius: cards 17px, pills 999px.
-- Logo: `public/logo.svg`. Mascot: `LENI` in `app.js`, eyes only, no mouth.
+- Logo: `public/logo.png` (Pharos mark). Mascot: `LENI` in `app.js`, eyes only, no mouth.
 
 Ready-to-use prompts:
 
 - "Build this screen in the Mint Dalam style: deep Mint gradient card,
   glowing verdict badge, chat-first, system font, no external requests."
-- "Add a screen to the Long Tail app following DESIGN.md: 430px column,
+- "Add a screen to the Pharos app following DESIGN.md: 430px column,
   drawer navigation, one Trading button max, demo mode must stay honest."
 - "Change only the named element. Keep the logo, Leni faces, and all other
   approved parts byte-identical."
 
 Files that own the design: `public/styles.css` (`:root` + components),
 `public/index.html` (shell, header, drawer), `public/app.js` (`LENI`,
-`leniFace`, `I18N`), `public/logo.svg`. Design decisions themselves were
+`leniFace`, `I18N`), `public/logo.png`. Design decisions themselves were
 approved by Kang in chat; this file records them, it does not invent them.

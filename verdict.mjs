@@ -1,4 +1,4 @@
-// Mesin verdict deterministik Agen Riset Token.
+// Mesin verdict deterministik Pharos.
 // Rules + bobot dipublikasikan di README.md (bagian "Aturan verdict").
 // Input: sinyal terukur. Output: verdict + skor + rincian + kesimpulan template.
 // Tidak ada panggilan LLM, tidak ada tebakan: sinyal yang gagal = baris gagal,

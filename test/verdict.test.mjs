@@ -1,4 +1,4 @@
-// Tes fungsi murni Agen Riset Token — Node stdlib saja (node:test + node:assert).
+// Tes fungsi murni Pharos — Node stdlib saja (node:test + node:assert).
 // Jalankan: node --test  (atau: npm test)
 // Tidak ada dependensi, tidak ada jaringan. Fixture parseLiveCheck sintetis
 // (bentuk terverifikasi dari respons asli), bukan data live.

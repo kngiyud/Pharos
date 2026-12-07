@@ -1,4 +1,4 @@
-// Agen Riset Token — server proxy + API.
+// Pharos — server proxy + API.
 // Node.js modul bawaan SAJA (tanpa npm install).
 // Semua panggilan CoinGecko/RPC/RugCheck/Jupiter terjadi di SISI SERVER.
 // Kunci CoinGecko dibaca dari env COINGECKO_API_KEY, tidak pernah dikirim ke
@@ -427,7 +427,7 @@ function sendFile(res, filePath, type) {
   });
 }
 
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 function readBody(req) {
   return new Promise((resolve) => {
@@ -449,7 +449,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
     return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), MIME['.html']);
   }
-  if (req.method === 'GET' && ['/styles.css', '/app.js', '/logo.svg'].includes(p)) {
+  if (req.method === 'GET' && ['/styles.css', '/app.js', '/logo.png'].includes(p)) {
     const file = path.join(PUBLIC_DIR, p.slice(1));
     return sendFile(res, file, MIME[path.extname(file)] || 'application/octet-stream');
   }
@@ -813,5 +813,5 @@ function startWatchTimer() {
 if (MODE === 'live') startWatchTimer();
 
 server.listen(PORT, () => {
-  console.log(`Agen Riset Token jalan di http://localhost:${PORT} (mode: ${MODE})`);
+  console.log(`Pharos jalan di http://localhost:${PORT} (mode: ${MODE})`);
 });

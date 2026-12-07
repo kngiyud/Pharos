@@ -1,6 +1,6 @@
-# Agen Riset Token
+# Pharos
 
-Agen riset token Solana untuk hackathon **Long Tail** (CoinGecko API × Superteam),
+**Pharos** adalah agen riset token Solana untuk hackathon **Long Tail** (CoinGecko API × Superteam),
 track **AI Agents**. Dibangun Desember 2026.
 
 Pengguna menempel alamat mint, link pool/explorer, atau nama/ticker token.
@@ -376,7 +376,7 @@ app/
     index.html      # shell + filter kaca cair (SVG displacement)
     styles.css      # CSS tulis tangan, palet Mint, nol request eksternal
     app.js          # SPA hash-routing: chat, calon, konfirmasi, memo, bukti, ...
-    logo.svg        # logo R1 "Cincin Vonis"
+    logo.png        # logo Pharos — lingkaran Mint Dalam, huruf P gradien mint
   screenshots/      # tangkapan layar dari APLIKASI YANG BERJALAN (mode demo)
   .env.example      # contoh konfigurasi, tanpa kunci asli
   .gitignore        # menutupi .env dan data.json

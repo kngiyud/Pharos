@@ -1,4 +1,4 @@
-/* Agen Riset Token — CSS tulis tangan, nol request eksternal. Palet Mint. */
+/* Pharos — CSS tulis tangan, nol request eksternal. Palet Mint. */
 :root{
   --bg:#060F0A; --surface:#0B1A11; --surface2:#0E2016;
   --text:#EAF6EC; --muted:#93A996;
@@ -60,10 +60,12 @@ input[type=number]:focus{border-color:var(--grad2)}
 #chatMsgs{flex:1;display:flex;flex-direction:column}
 .msg-row{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
 .msg-row.me{justify-content:flex-end}
-.msg-row .mini{flex:none;width:28px;height:28px}
-.msg-row .mini svg{width:28px;height:28px;display:block}
+.leni-top{display:flex;flex-direction:column;align-items:center;gap:3px;padding:8px 0 2px}
+.leni-top .mini{width:56px;height:56px}
+.leni-top .mini svg{width:100%;height:100%;display:block;border-radius:50%}
+.leni-name{font-size:11px;font-weight:700;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:2px 9px;line-height:1.4;white-space:nowrap}
 .msg-row .bubble{margin-top:0}
-.msg-row .bubble.agent{max-width:calc(100% - 36px)}
+.msg-row .bubble.agent{max-width:100%}
 .msg-row .cand{margin-top:8px}
 .chat-card{background:linear-gradient(165deg,#132619,#0B1A11 55%,#08130C);border:1px solid rgba(74,222,128,.28);border-radius:17px;padding:14px;max-width:calc(100% - 36px);box-shadow:0 18px 40px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.07)}
 .chat-card .card{margin-top:10px}

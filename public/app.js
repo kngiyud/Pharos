@@ -1,4 +1,4 @@
-/* Agen Riset Token — frontend. Nol request eksternal: hanya memanggil /api/* server sendiri. */
+/* Pharos — frontend. Nol request eksternal: hanya memanggil /api/* server sendiri. */
 'use strict';
 const $ = (s, r) => (r || document).querySelector(s);
 const view = $('#view');
@@ -33,8 +33,8 @@ const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
    /api/status, kesimpulan memo, baris penjelasan) tetap Bahasa Indonesia —
    lihat README bagian Batasan. */
 const I18N_ID = {
-  'shell.title': 'Agen Riset Token — Long Tail',
-  'shell.brand': 'Agen Riset Token',
+  'shell.title': 'Pharos — Token Research Agent',
+  'shell.brand': 'Pharos',
   'shell.close': 'Tutup',
   'shell.menu': 'MENU',
   'shell.settingsSec': 'PENGATURAN',
@@ -274,7 +274,7 @@ const I18N_ID = {
   'settings.cleared': 'Riwayat dihapus ({n} entri).',
   'settings.deleteFailed': 'Gagal menghapus: {msg}',
   'settings.aboutTitle': 'Tentang',
-  'settings.aboutText1': 'Agen Riset Token — Long Tail · AI Agents · Solana. Memeriksa likuiditas, holder, otoritas, dan honeypot dari data CoinGecko, Solana RPC, RugCheck, GoPlus, dan Jupiter, lalu memberi kesimpulan berbahasa sederhana.',
+  'settings.aboutText1': 'Pharos — Token Research Agent · Solana. Memeriksa likuiditas, holder, otoritas, dan honeypot dari data CoinGecko, Solana RPC, RugCheck, GoPlus, dan Jupiter, lalu memberi kesimpulan berbahasa sederhana.',
   'settings.aboutText2': 'Bukan saran finansial. Verdict dihitung agen dari data di atas, bukan dari CoinGecko.',
   'settings.langTitle': 'Bahasa',
   'settings.langText': 'Bahasa tampilan aplikasi. Prosa dari server (detail peringatan dan penjelasan sederhana) tetap Bahasa Indonesia.',
@@ -295,8 +295,8 @@ const I18N_ID = {
   'settings.saveFailed': 'Gagal menyimpan pengaturan: {msg}',
 };
 const I18N_EN = {
-  'shell.title': 'Token Research Agent — Long Tail',
-  'shell.brand': 'Token Research Agent',
+  'shell.title': 'Pharos — Token Research Agent',
+  'shell.brand': 'Pharos',
   'shell.close': 'Close',
   'shell.menu': 'MENU',
   'shell.settingsSec': 'SETTINGS',
@@ -536,7 +536,7 @@ const I18N_EN = {
   'settings.cleared': 'History cleared ({n} entries).',
   'settings.deleteFailed': 'Failed to delete: {msg}',
   'settings.aboutTitle': 'About',
-  'settings.aboutText1': 'Token Research Agent — Long Tail · AI Agents · Solana. Checks liquidity, holders, authorities, and honeypot risk from CoinGecko, Solana RPC, RugCheck, GoPlus, and Jupiter data, then gives a plain-language conclusion.',
+  'settings.aboutText1': 'Pharos — Token Research Agent · Solana. Checks liquidity, holders, authorities, and honeypot risk from CoinGecko, Solana RPC, RugCheck, GoPlus, and Jupiter data, then gives a plain-language conclusion.',
   'settings.aboutText2': 'Not financial advice. The verdict is computed by the agent from the data above, not by CoinGecko.',
   'settings.langTitle': 'Language',
   'settings.langText': 'The app’s display language. Server-generated prose (alert details and the simple explanation) stays in Indonesian.',
@@ -848,10 +848,6 @@ const STEP_EVIDENCE_LABELS = [
   [],
 ];
 
-function chatAvatar(face) {
-  return '<span class="mini" aria-hidden="true">' + (face || LENI.base) + '</span>';
-}
-
 function chatChartHTML(check) {
   const savedTf = chartTf, savedSel = chartSel;
   chartTf = 'hour'; chartSel = -1;
@@ -923,24 +919,24 @@ function whyHTML(check) {
 function chatEntryHTML(e) {
   if (e.kind === 'me') return '<div class="msg-row me"><div class="bubble user">' + esc(e.text) + '</div></div>';
   if (e.kind === 'greeting') {
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + esc(t('chat.greeting'))
+    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.greeting'))
       + (state.status && state.status.mode === 'demo' ? '<div class="small muted" style="margin-top:8px">' + esc(t('chat.demoNote')) + '</div>' : '')
       + '<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">' + esc(t('chat.example', { name: 'Bonk' })) + '</button><button class="chip" data-chip-ex="Jupiter">' + esc(t('chat.example', { name: 'Jupiter' })) + '</button><button class="chip" data-chip-ex="XYZ">' + esc(t('chat.example', { name: 'XYZ' })) + '</button></div></div></div>';
   }
   if (e.kind === 'searching') {
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent"><span class="spin"></span> ' + esc(t('chat.searching', { q: e.q })) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent"><span class="spin"></span> ' + esc(t('chat.searching', { q: e.q })) + '</div></div>';
   }
   if (e.kind === 'searchError') {
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + esc(t('chat.searchFailed', { msg: e.message })) + '<br>' + esc(t('chat.searchFailedRetry')) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.searchFailed', { msg: e.message })) + '<br>' + esc(t('chat.searchFailedRetry')) + '</div></div>';
   }
   if (e.kind === 'msg') {
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + esc(t(e.key)) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t(e.key)) + '</div></div>';
   }
   if (e.kind === 'why') {
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + whyHTML(e.check) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent">' + whyHTML(e.check) + '</div></div>';
   }
   if (e.kind === 'card') {
-    return '<div class="msg-row">' + chatAvatar(leniFace(e.check.verdict)) + '<div class="chat-card">' + chatCardHTML(e.check) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="chat-card">' + chatCardHTML(e.check) + '</div></div>';
   }
   if (e.kind === 'options') {
     const scopeQ = /\?|\b(berita|apa|bagaimana|gimana|kenapa|kapan|siapa|apakah|tolong|jelaskan|news|what|how|why|when|who|is|are|can|could|should|tell|explain)\b/i.test(e.q);
@@ -955,12 +951,12 @@ function chatEntryHTML(e) {
       : scopeQ
         ? esc(t('chat.scope')) + '<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">' + esc(t('chat.example', { name: 'Bonk' })) + '</button></div>'
         : esc(t('chat.noCandidates', { q: e.q }));
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + body + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent">' + body + '</div></div>';
   }
   if (e.kind === 'confirm') {
     const c = e.cand;
     const dis = e.answered ? ' disabled' : '';
-    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + esc(t('chat.confirmTitle'))
+    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.confirmTitle'))
       + '<div class="card"><div class="memo-hero"><span class="memo-logo">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3></div>'
       + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
       + '<div style="margin-top:10px"><a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
@@ -972,14 +968,14 @@ function chatEntryHTML(e) {
       + '<div class="chat-chips"><button class="chip" data-yes="1"' + dis + '>' + esc(t('chat.yes')) + '</button><button class="chip" data-no="1"' + dis + '>' + esc(t('chat.no')) + '</button></div>'
       + '</div></div>';
   }
-  if (e.kind === 'progress') return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + chatProgressHTML(e) + '</div></div>';
-  return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + e.html + '</div></div>';
+  if (e.kind === 'progress') return '<div class="msg-row">' + '<div class="bubble agent">' + chatProgressHTML(e) + '</div></div>';
+  return '<div class="msg-row">' + '<div class="bubble agent">' + e.html + '</div></div>';
 }
 
 function renderChatMsgs() {
   const box = $('#chatMsgs');
   if (!box) return;
-  box.innerHTML = state.chatLog.map(chatEntryHTML).join('');
+  box.innerHTML = '<div class="leni-top"><span class="mini" aria-hidden="true">' + LENI.base + '</span><span class="leni-name">Leni</span></div>' + state.chatLog.map(chatEntryHTML).join('');
 }
 
 function chatScroll() {
