@@ -503,7 +503,7 @@ function renderChat() {
     });
   }
   view.innerHTML = '<div class="chat-wrap"><div id="chatMsgs"></div>'
-    + '<form class="chat-composer" id="chatForm"><div class="composer-bar"><button type="button" id="btnDrawer" aria-label="Menu">≡</button><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></div></form></div>';
+    + '<form class="chat-composer" id="chatForm"><div class="composer-bar"><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></div></form></div>';
   document.body.classList.remove('drawer-open');
   renderChatMsgs();
   $('#chatForm').onsubmit = (ev) => {
@@ -514,7 +514,6 @@ function renderChat() {
     inp.focus();
     chatAsk(q);
   };
-  $('#btnDrawer').onclick = openDrawer;
   $('#chatMsgs').addEventListener('click', onChatClick);
   if (pendingChatCheck) {
     const p = pendingChatCheck;

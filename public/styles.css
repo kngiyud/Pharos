@@ -75,7 +75,6 @@ input[type=number]:focus{border-color:var(--grad2)}
 .composer-bar{display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 6px 6px 8px}
 .composer-bar:focus-within{border-color:var(--grad2)}
 .composer-bar input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--text);font-size:15px;padding:10px 6px}
-#btnDrawer{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);font-size:19px;font-weight:800;line-height:1}
 .composer-bar button[type=submit]{flex:none;width:44px;height:44px;border:none;border-radius:50%;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;font-size:19px;font-weight:800}
 /* Panel geser kiri: Pantauan / Riwayat / Peringatan */
 #drawerOverlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55;opacity:0;pointer-events:none;transition:opacity .25s ease}
