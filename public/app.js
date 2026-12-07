@@ -695,6 +695,19 @@ function leniFace(v) {
   return { LOW: LENI.senang, WATCH: LENI.lirik, HIGH: LENI.tegak }[v] || LENI.base;
 }
 
+/* Leni header idle: kelas leni-idle di body menyalakan animasi tengok
+   kanan-kiri (CSS). Mati saat ada aktivitas atau pemeriksaan berjalan. */
+let leniIdleTimer = null;
+function leniIdleOff() {
+  document.body.classList.remove('leni-idle');
+  if (leniIdleTimer) { clearTimeout(leniIdleTimer); leniIdleTimer = null; }
+}
+function pokeLeniIdle() {
+  leniIdleOff();
+  if (chatAbort) return;
+  leniIdleTimer = setTimeout(() => document.body.classList.add('leni-idle'), 6000);
+}
+
 function unknownBlock(check) {
   if (!check.unknownLines || !check.unknownLines.length) return '';
   return '<div class="unknown"><b>' + esc(t('unknown.title')) + '</b><ul>'
@@ -1030,7 +1043,7 @@ function chatEntryHTML(e) {
 function renderChatMsgs() {
   const box = $('#chatMsgs');
   if (!box) return;
-  box.innerHTML = '<div class="leni-top"><span class="mini" aria-hidden="true">' + LENI.base + '</span><span class="leni-name">Leni</span></div>' + state.chatLog.map(chatEntryHTML).join('');
+  box.innerHTML = state.chatLog.map(chatEntryHTML).join('');
 }
 
 function chatScroll() {
@@ -1075,6 +1088,7 @@ async function chatStartCheck(addr) {
   const entry = { kind: 'progress', addr, stepIdx: 0, check: null, done: false, cancelled: false, error: null, noResults: false, message: '' };
   chatPush(entry);
   chatAbort = new AbortController();
+  leniIdleOff();
   const timer = setInterval(() => {
     if (entry.stepIdx < 4) { entry.stepIdx++; renderChatMsgs(); }
   }, 700);
@@ -1107,6 +1121,8 @@ async function chatStartCheck(addr) {
     if (e.name === 'AbortError') return;
     entry.done = true; entry.error = e.message;
     renderChatMsgs(); chatScroll();
+  } finally {
+    pokeLeniIdle();
   }
 }
 
@@ -1877,8 +1893,13 @@ function route() {
   else renderChat();
 }
 
-function openDrawer() { document.body.classList.add('drawer-open'); }
-function closeDrawer() { document.body.classList.remove('drawer-open'); }
+function openDrawer() { leniIdleOff(); document.body.classList.add('drawer-open'); }
+function closeDrawer() { document.body.classList.remove('drawer-open'); pokeLeniIdle(); }
+const headerLeniEl = document.getElementById('headerLeni');
+if (headerLeniEl) headerLeniEl.innerHTML = LENI.base;
+document.addEventListener('pointerdown', pokeLeniIdle, { passive: true });
+document.addEventListener('keydown', pokeLeniIdle);
+document.addEventListener('input', pokeLeniIdle);
 $('#btnDrawerTop').onclick = openDrawer;
 $('#btnDrawerClose').onclick = closeDrawer;
 $('#drawerOverlay').onclick = closeDrawer;
@@ -1921,5 +1942,6 @@ async function init() {
   } catch { /* abaikan */ }
   window.addEventListener('hashchange', route);
   route();
+  pokeLeniIdle();
 }
 init();

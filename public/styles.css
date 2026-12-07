@@ -16,10 +16,12 @@ body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,
 a{color:#6EE7B7;text-decoration:none}
 button{font:inherit;cursor:pointer}
 .phone{max-width:430px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column;padding:0 16px 24px;position:relative;z-index:1}
-header.top{display:flex;align-items:center;gap:10px;padding:16px 0 8px}
+header.top{display:flex;align-items:center;gap:10px;padding:16px 0 8px;position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--border)}
 .brand{flex:1;min-width:0}
 #btnDrawerTop{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);font-size:19px;font-weight:800;line-height:1}
 .logo-img{width:34px;height:34px;flex:none}
+.top .mini{width:44px;height:44px;flex:none}
+.top .mini svg{width:100%;height:100%;display:block;border-radius:50%}
 .brand{font-weight:800;font-size:16px;line-height:1.2}
 .brand small{display:block;font-weight:500;font-size:11px;color:var(--muted)}
 .mode-badge{margin-left:auto;font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
@@ -64,6 +66,18 @@ input[type=number]:focus{border-color:var(--grad2)}
 .leni-top .mini{width:56px;height:56px}
 .leni-top .mini svg{width:100%;height:100%;display:block;border-radius:50%}
 .leni-name{font-size:11px;font-weight:700;color:var(--text);background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:2px 9px;line-height:1.4;white-space:nowrap}
+/* Leni header idle: hanya mata yang menengok kanan-kiri saat tidak ada
+   aktivitas; wajah lain (memo) tidak terpengaruh. */
+#headerLeni .leni-eyes{transition:transform .35s ease}
+body.leni-idle #headerLeni .leni-eyes{animation:leni-look 6s ease-in-out infinite}
+@keyframes leni-look{
+  0%,24%{transform:translateX(0)}
+  32%,44%{transform:translateX(12px)}
+  52%,64%{transform:translateX(0)}
+  72%,84%{transform:translateX(-12px)}
+  92%,100%{transform:translateX(0)}
+}
+@media (prefers-reduced-motion:reduce){body.leni-idle #headerLeni .leni-eyes{animation:none}}
 .msg-row .bubble{margin-top:0}
 .msg-row .bubble.agent{max-width:100%}
 .msg-row .cand{margin-top:8px}
