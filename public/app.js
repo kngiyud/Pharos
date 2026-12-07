@@ -87,7 +87,7 @@ function conflictBlock(check) {
 function platformLinksHTML(check) {
   const a = check.token.address;
   return '<div class="card"><h3>Lihat di platform lain</h3>'
-    + '<p class="small muted" style="margin-top:4px">Tautan langsung ke halaman koin ini di DexScreener dan Birdeye. Ini bukan data trending milik aplikasi — tautan hanya membuka platform tersebut.</p>'
+    + '<p class="small muted" style="margin-top:4px">Tautan ke halaman koin ini di DexScreener dan Birdeye (bukan data trending aplikasi).</p>'
     + '<div class="grid2" style="margin-top:10px">'
     + '<a class="pill" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
     + '<a class="pill" href="https://birdeyeterminal.com/solana/token/' + esc(a) + '" target="_blank" rel="noopener">Birdeye ↗</a>'
@@ -168,13 +168,16 @@ function renderChart(check) {
 
 function evidencePreviewHTML(check) {
   const tradeUrl = 'https://dexscreener.com/solana/' + esc(check.token.address);
-  const rows = (check.evidence || []).map((e, i) => {
+  // Pratinjau ringkas: hanya baris inti. Baris suplemen (bagian creator,
+  // GoPlus) tetap ada di ledger lengkap layar Bukti.
+  const SUPPLEMENT_LABELS = ['Bagian creator', 'GoPlus — suplemen'];
+  const rows = (check.evidence || []).filter((e) => !SUPPLEMENT_LABELS.includes(e.label)).map((e, i) => {
     const det = esc(e.source) + ' · ' + esc(e.time)
       + (e.status === 'failed' ? '<br>Tidak tersedia / gagal' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
     return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(e.label) + ':</b> ' + esc(e.value) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
   }).join('');
-  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk melihat sumbernya. Tombol Trading membuka halaman trading token ini di DexScreener (tab baru, di luar aplikasi). Ledger lengkap ada di “Lihat bukti”.</p>' + rows + '</div>';
+  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk sumbernya. Ledger lengkap di “Lihat bukti”.</p>' + rows + '</div>';
 }
 
 function memoMeta(check) {
@@ -422,7 +425,7 @@ function renderConfirm() {
 function thresholdCardHTML(check) {
   const price = check.price && typeof check.price.usd === 'number' ? fmtPrice(check.price.usd) : '—';
   return '<div class="card" id="thresholdCard"><h3>Ambang harga</h3>'
-    + '<p class="small muted" style="margin-top:4px">Bila harga melewati ambang saat pantauan diperiksa (tiap 15 menit atau “Periksa semua sekarang”), peringatan masuk ke log. Harga saat ini: <b>' + price + '</b> per token.</p>'
+    + '<p class="small muted" style="margin-top:4px">Bila harga melewati ambang saat pantauan diperiksa, peringatan masuk ke log. Harga saat ini: <b>' + price + '</b> per token.</p>'
     + '<form id="thresholdForm" class="threshold-row"><input type="number" id="thresholdInput" step="any" min="0" inputmode="decimal" placeholder="Ambang USD, mis. 0.00002"><button class="pill-btn" type="submit">Simpan ambang</button><button class="pill-btn" type="button" id="thresholdDelete" style="display:none">Hapus ambang</button></form>'
     + '<p class="small" id="thresholdStatus" style="margin-top:8px"></p></div>';
 }
