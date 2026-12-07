@@ -555,6 +555,18 @@ try {
   const saved = localStorage.getItem('longtail-lang');
   if (saved === 'id' || saved === 'en') lang = saved;
 } catch { /* localStorage tidak tersedia: tetap en */ }
+const LANG_MARKERS_ID = ['apa', 'bagaimana', 'gimana', 'kenapa', 'kapan', 'siapa', 'apakah', 'tolong', 'jelaskan', 'berita', 'harga', 'periksa', 'saya', 'aku', 'kamu', 'adalah', 'untuk', 'tidak', 'bisa', 'cek', 'terbaru', 'terkini'];
+const LANG_MARKERS_EN = ['what', 'how', 'why', 'when', 'who', 'please', 'explain', 'news', 'price', 'check', 'latest', 'tell', 'should', 'safe', 'risky', 'sell', 'buy', 'is', 'the', 'can', 'you'];
+function detectLang(q) {
+  if (extractAddress(q)) return null;
+  const toks = new Set(String(q).toLowerCase().split(/[^a-z]+/).filter(Boolean));
+  let idN = 0, enN = 0;
+  for (const w of LANG_MARKERS_ID) if (toks.has(w)) idN++;
+  for (const w of LANG_MARKERS_EN) if (toks.has(w)) enN++;
+  if (idN > 0 && enN === 0) return 'id';
+  if (enN > 0 && idN === 0) return 'en';
+  return null;
+}
 function t(key, vars) {
   let s = (I18N[lang] && I18N[lang][key] !== undefined) ? I18N[lang][key] : (I18N.id[key] !== undefined ? I18N.id[key] : key);
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(String(v));
@@ -979,6 +991,8 @@ async function chatAsk(q, display) {
   q = (q || '').trim();
   if (!q) return;
   if (chatAbort) { toast(t('chat.waitCheck')); return; }
+  const dl = detectLang(q);
+  if (dl && dl !== lang) setLang(dl);
   chatPush({ kind: 'me', text: display || q });
   const addr = extractAddress(q);
   if (addr) { chatStartCheck(addr); return; }
