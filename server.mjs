@@ -500,8 +500,17 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=u
 function readBody(req) {
   return new Promise((resolve) => {
     let buf = '';
-    req.on('data', (c) => { buf += c; if (buf.length > 65536) req.destroy(); });
+    let tooLarge = false;
+    // Body >64KB: buang sisa body tapi JANGAN destroy soket — soket harus
+    // tetap hidup agar handler bisa menjawab 4xx (dulu req.destroy():
+    // klien menerima koneksi putus tanpa status). R2-B1.
+    req.on('data', (c) => {
+      if (tooLarge) return;
+      buf += c;
+      if (buf.length > 65536) { tooLarge = true; buf = ''; }
+    });
     req.on('end', () => {
+      if (tooLarge) { resolve({}); return; }
       try {
         const v = JSON.parse(buf || '{}');
         // Body JSON non-objek (null, array, angka, string, boolean) -> {} :
@@ -509,6 +518,7 @@ function readBody(req) {
         resolve(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {});
       } catch { resolve({}); }
     });
+    req.on('error', () => resolve({}));
   });
 }
 
