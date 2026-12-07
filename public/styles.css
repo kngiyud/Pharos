@@ -69,9 +69,21 @@ input[type=number]:focus{border-color:var(--grad2)}
 .chat-actions .btn{flex:1;text-align:center;font-size:13.5px;font-weight:700;padding:11px 8px;border-radius:999px}
 .chat-actions .btn.primary{border:none;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;text-decoration:none;display:flex;align-items:center;justify-content:center}
 .chat-actions .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text);text-decoration:none;display:flex;align-items:center;justify-content:center}
-.chat-composer{position:sticky;bottom:52px;display:flex;gap:8px;align-items:center;padding:14px 0 8px;background:linear-gradient(180deg,rgba(6,15,10,0),var(--bg) 40%);z-index:5}
-.chat-composer input{flex:1}
-.chat-composer button{flex:none;width:48px;height:48px;border:none;border-radius:50%;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;font-size:20px;font-weight:800}
+.chat-composer{position:sticky;bottom:52px;padding:14px 0 8px;background:linear-gradient(180deg,rgba(6,15,10,0),var(--bg) 40%);z-index:5}
+.composer-bar{display:flex;gap:6px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:6px 6px 6px 8px}
+.composer-bar:focus-within{border-color:var(--grad2)}
+.composer-bar input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:var(--text);font-size:15px;padding:10px 6px}
+#btnDrawer{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);font-size:19px;font-weight:800;line-height:1}
+.composer-bar button[type=submit]{flex:none;width:44px;height:44px;border:none;border-radius:50%;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;font-size:19px;font-weight:800}
+/* Panel geser kiri: Pantauan / Riwayat / Peringatan */
+#drawerOverlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55;opacity:0;pointer-events:none;transition:opacity .25s ease}
+body.drawer-open #drawerOverlay{opacity:1;pointer-events:auto}
+body.drawer-open{overflow:hidden}
+#drawer{position:fixed;top:0;left:0;bottom:0;width:264px;max-width:82vw;background:var(--surface);border-right:1px solid var(--border);z-index:60;transform:translateX(-105%);transition:transform .25s ease;display:flex;flex-direction:column;padding:14px 0}
+body.drawer-open #drawer{transform:none}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;padding:6px 16px 12px;font-size:17px}
+.drawer-head button{width:36px;height:36px;border-radius:50%;border:1px solid var(--border);background:transparent;color:var(--text);font-size:18px;line-height:1}
+#drawer a{display:block;padding:13px 18px;color:var(--text);text-decoration:none;font-weight:600;border-top:1px solid var(--border)}
 /* kaca: hanya elemen hero (memo + input chat) */
 .glass-hero{position:relative;overflow:hidden;border-radius:17px;margin-top:12px}
 .glass-hero__refract{position:absolute;inset:0;border-radius:inherit;isolation:isolate;backdrop-filter:blur(14px) url(#lg-memo) brightness(1.08) saturate(1.5);-webkit-backdrop-filter:blur(14px) url(#lg-memo) brightness(1.08) saturate(1.5)}

@@ -199,7 +199,7 @@ function memoHTML(check) {
   const t = check.token;
   const initial = esc((t.symbol || t.name || '?').slice(0, 1));
   const logo = t.imageUrl
-    ? '<span class="memo-logo">' + initial + '<img src="' + esc(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
+    ? '<span class="memo-logo">' + initial + '<img src="/api/logo?u=' + encodeURIComponent(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
     : '<span class="memo-logo">' + initial + '</span>';
   const barColor = check.score <= 19 ? 'linear-gradient(90deg,#4ADE80,#14B8A6)' : (check.score <= 54 ? 'linear-gradient(90deg,#FBBF24,#F59E0B)' : '#F87171');
   return '<div class="glass-hero"><div class="glass-hero__refract"></div><div class="glass-hero__tint"></div><div class="glass-hero__specular"></div>'
@@ -285,7 +285,7 @@ function chatCardHTML(check) {
   const t = check.token;
   const initial = esc((t.symbol || t.name || '?').slice(0, 1));
   const logo = t.imageUrl
-    ? '<span class="memo-logo">' + initial + '<img src="' + esc(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
+    ? '<span class="memo-logo">' + initial + '<img src="/api/logo?u=' + encodeURIComponent(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
     : '<span class="memo-logo">' + initial + '</span>';
   const whyQ = { LOW: 'Kenapa risikonya rendah?', WATCH: 'Kenapa waspada?', HIGH: 'Kenapa risiko tinggi?', UNKNOWN: 'Kenapa tak diketahui?' }[check.verdict] || 'Kenapa verdictnya begini?';
   return '<div class="memo-hero">' + logo
@@ -500,7 +500,9 @@ function renderChat() {
     });
   }
   view.innerHTML = '<div class="chat-wrap"><div id="chatMsgs"></div>'
-    + '<form class="chat-composer" id="chatForm"><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></form></div>';
+    + '<form class="chat-composer" id="chatForm"><div class="composer-bar"><button type="button" id="btnDrawer" aria-label="Menu">≡</button><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></div></form></div>'
+    + '<div id="drawerOverlay"></div><aside id="drawer" aria-label="Menu"><div class="drawer-head"><b>Menu</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div><a href="#/pantau">Pantauan</a><a href="#/riwayat">Riwayat</a><a href="#/peringatan">Peringatan</a></aside>';
+  document.body.classList.remove('drawer-open');
   renderChatMsgs();
   $('#chatForm').onsubmit = (ev) => {
     ev.preventDefault();
@@ -510,6 +512,11 @@ function renderChat() {
     inp.focus();
     chatAsk(q);
   };
+  const closeDrawer = () => document.body.classList.remove('drawer-open');
+  $('#btnDrawer').onclick = () => document.body.classList.add('drawer-open');
+  $('#btnDrawerClose').onclick = closeDrawer;
+  $('#drawerOverlay').onclick = closeDrawer;
+  $('#drawer').addEventListener('click', (ev) => { if (ev.target.closest('a')) closeDrawer(); });
   $('#chatMsgs').addEventListener('click', onChatClick);
   if (pendingChatCheck) {
     const p = pendingChatCheck;

@@ -426,6 +426,9 @@ function readBody(req) {
   });
 }
 
+const LOGO_HOSTS = new Set(['coin-images.coingecko.com', 'assets.geckoterminal.com']);
+const logoCache = new Map();
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const p = url.pathname;
@@ -436,6 +439,40 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && ['/styles.css', '/app.js', '/logo.svg'].includes(p)) {
     const file = path.join(PUBLIC_DIR, p.slice(1));
     return sendFile(res, file, MIME[path.extname(file)] || 'application/octet-stream');
+  }
+
+  // Logo koin: diambil server (same-origin) supaya gambar selalu terender di
+  // browser — hotlink langsung ke CDN tidak tampil di semua webview/headless.
+  // Hanya host gambar yang diizinkan; bukan proxy terbuka.
+  if (p === '/api/logo' && req.method === 'GET') {
+    let u = null;
+    try { u = new URL(url.searchParams.get('u') || ''); } catch { u = null; }
+    if (!u || u.protocol !== 'https:' || !LOGO_HOSTS.has(u.hostname)) {
+      res.writeHead(400); res.end('bad logo url'); return;
+    }
+    const key = u.toString();
+    const hit = logoCache.get(key);
+    if (hit) {
+      res.writeHead(200, { 'content-type': hit.type, 'cache-control': 'public, max-age=86400' });
+      res.end(hit.buf); return;
+    }
+    try {
+      const c = new AbortController();
+      const t = setTimeout(() => c.abort(), 8000);
+      const r = await fetch(u.toString(), { signal: c.signal, headers: { accept: 'image/*' } });
+      clearTimeout(t);
+      const type = r.headers.get('content-type') || '';
+      if (!r.ok || !type.startsWith('image/')) { res.writeHead(502); res.end('logo unavailable'); return; }
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 524288) { res.writeHead(502); res.end('logo too large'); return; }
+      if (logoCache.size >= 100) logoCache.delete(logoCache.keys().next().value);
+      logoCache.set(key, { buf, type });
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=86400' });
+      res.end(buf);
+    } catch {
+      res.writeHead(502); res.end('logo unavailable');
+    }
+    return;
   }
 
   if (p === '/api/status' && req.method === 'GET') {

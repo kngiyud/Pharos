@@ -21,10 +21,10 @@ const ev = (label, value, source, url, status = 'ok') => ({
   time: DEMO_TIME_LABEL,
 });
 
-function demoCheck({ address, name, symbol, signals, pool, price, verdict, score, breakdown, unknownLines, conflict }) {
+function demoCheck({ address, name, symbol, imageUrl, signals, pool, price, verdict, score, breakdown, unknownLines, conflict }) {
   return {
     recorded: true,
-    token: { address, name, symbol, decimals: 5, gtVerified: true, gtScore: 75.6, poolAddress: pool.address, dex: pool.dex },
+    token: { address, name, symbol, decimals: 5, gtVerified: true, gtScore: 75.6, poolAddress: pool.address, dex: pool.dex, imageUrl: imageUrl || null },
     signals,
     verdict,
     score,
@@ -88,6 +88,7 @@ DEMO_CHECKS[BONK_MINT] = demoCheck({
   address: BONK_MINT,
   name: 'Bonk',
   symbol: 'BONK',
+  imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587',
   signals: {
     liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', freezeAuthority: 'revoked',
     priceChange24h: 10.8, poolAgeDays: 219, holderCount: 1015203, gtVerified: true,
@@ -122,6 +123,7 @@ DEMO_CHECKS[JUP_MINT] = demoCheck({
   address: JUP_MINT,
   name: 'Jupiter',
   symbol: 'JUP',
+  imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489',
   signals: {
     liquidityUsd: 1435147, top10Pct: 64.68, mintAuthority: 'revoked', freezeAuthority: 'revoked',
     priceChange24h: 18.5, poolAgeDays: 992, holderCount: 825126, gtVerified: true,
