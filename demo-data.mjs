@@ -157,10 +157,10 @@ DEMO_CHECKS[JUP_MINT].evidence = [
 export function demoCandidates(query) {
   const q = query.trim().toLowerCase();
   if (q.includes('bonk')) {
-    return [{ address: BONK_MINT, name: 'Bonk', symbol: 'BONK', poolAgeDays: 219, liquidityUsd: 184912, holderCount: 1015203, gtVerified: true, note: 'Paling meyakinkan' }];
+    return [{ address: BONK_MINT, name: 'Bonk', symbol: 'BONK', imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587', poolAgeDays: 219, liquidityUsd: 184912, holderCount: 1015203, gtVerified: true, note: 'Paling meyakinkan' }];
   }
   if (q.includes('jup')) {
-    return [{ address: JUP_MINT, name: 'Jupiter', symbol: 'JUP', poolAgeDays: 700, liquidityUsd: 52400000, holderCount: 812000, gtVerified: true, note: 'Paling meyakinkan' }];
+    return [{ address: JUP_MINT, name: 'Jupiter', symbol: 'JUP', imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489', poolAgeDays: 700, liquidityUsd: 52400000, holderCount: 812000, gtVerified: true, note: 'Paling meyakinkan' }];
   }
   if (q.includes('xyz')) {
     return [

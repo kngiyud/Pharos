@@ -108,7 +108,9 @@ user-facing headings.
 - **Chat bubbles**: 16px radius, max-width 88%; agent bubble has a 4px
   bottom-left corner, green border `.22`; user bubble 4px bottom-right,
   green-tint gradient. Candidate buttons (`.cand`): surface bg, 14px radius,
-  34px dot with gradient tint.
+  34px dot with gradient tint. The dot shows the coin logo via `/api/logo`
+  when the candidate carries `imageUrl`, letter fallback otherwise; the
+  confirm card reuses `.memo-logo` the same way.
 - **Composer**: sticky bottom, fades from transparent to `--bg`. Pill bar:
   1.5px border `rgba(74,222,128,.45)`, outer glow ring
   `0 0 0 4px rgba(74,222,128,.06)`, 44px round gradient submit. Input +

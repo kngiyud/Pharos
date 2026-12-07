@@ -3,6 +3,11 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const view = $('#view');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// Logo koin via /api/logo (same-origin). Huruf di bawahnya tetap tampil bila
+// imageUrl kosong atau gambar gagal dimuat (onerror menghapus <img>-nya).
+const logoImgHTML = (imageUrl, name) => imageUrl
+  ? '<img src="/api/logo?u=' + encodeURIComponent(imageUrl) + '" alt="Logo ' + esc(name) + '" onerror="this.remove()">'
+  : '';
 const fmtUSD = (n) => n === null || n === undefined ? '—' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
 // Pangsa statis (bukan perubahan): tanpa tanda '+'.
@@ -936,7 +941,7 @@ function chatEntryHTML(e) {
     const scopeQ = /\?|\b(berita|apa|bagaimana|gimana|kenapa|kapan|siapa|apakah|tolong|jelaskan|news|what|how|why|when|who|is|are|can|could|should|tell|explain)\b/i.test(e.q);
     const body = e.cands.length
       ? esc(t('chat.foundCandidates', { q: e.q }))
-        + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
+        + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
           + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
           + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? esc(t('chat.verified')) + ' · ' : '')
           + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? esc(t('chat.liquidity', { usd: fmtUSD(c.liquidityUsd) })) + ' · ' : '')
@@ -951,7 +956,7 @@ function chatEntryHTML(e) {
     const c = e.cand;
     const dis = e.answered ? ' disabled' : '';
     return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + esc(t('chat.confirmTitle'))
-      + '<div class="card"><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3>'
+      + '<div class="card"><div class="memo-hero"><span class="memo-logo">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3></div>'
       + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
       + '<div style="margin-top:10px"><a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
       + '<a class="pill-btn" href="https://dexscreener.com/solana/' + esc(c.address) + '" target="_blank" rel="noopener">DexScreener ↗</a>'

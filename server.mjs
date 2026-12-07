@@ -538,7 +538,7 @@ const server = http.createServer(async (req, res) => {
       byMint.set(mint, {
         address: mint, name: name || '?', symbol: name || '?',
         poolAgeDays: null, liquidityUsd: Number(attrs.reserve_in_usd) || null,
-        holderCount: null, gtVerified: null, note: '',
+        holderCount: null, gtVerified: null, note: '', imageUrl: null,
       });
       if (byMint.size >= 5) break;
     }
@@ -552,6 +552,7 @@ const server = http.createServer(async (req, res) => {
         c.symbol = ia.symbol || c.symbol;
         c.gtVerified = ia.gt_verified ?? null;
         c.holderCount = ia.holders?.count ?? null;
+        c.imageUrl = ia.image_url || ia.imageUrl || null;
       }
     }));
     // Urut: terverifikasi dulu, lalu likuiditas, lalu holder.
