@@ -267,9 +267,10 @@ jalan.
    holder berasal dari CoinGecko — lapis (b)–(d) tetap berjalan dari
    sumber publik, dan memo menyatakan simulasi tidak tersedia dengan
    jujur. Baris bukti ringkas di
-   memo berupa tombol **Bukti** (ketuk untuk detail sumber) dengan tombol
-   **Trading** di sampingnya (tautan luar ke halaman token di DexScreener,
-   tab baru; aplikasi sendiri tidak trading). Simulasi yang berhasil hanya membuktikan token bisa
+   memo berupa tombol lipat **Bukti** (ketuk untuk detail sumber); tombol
+   **Trading** cukup satu per layar (di aksi kartu chat / aksi memo,
+   tautan luar ke halaman token di DexScreener, tab baru; aplikasi
+   sendiri tidak trading). Simulasi yang berhasil hanya membuktikan token bisa
    dijual saat pemeriksaan itu, untuk jumlah yang diuji — aturan masih
    bisa diubah pemilik sesudahnya. Simulasi yang gagal atau tidak dapat
    dijalankan **bukan vonis honeypot**. Aplikasi tidak pernah mengklaim
