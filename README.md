@@ -337,12 +337,18 @@ jalan.
     bawah digeser agar tidak menutupi label; placeholder input ambang
     dipendekkan agar tidak terpotong. Tidak ada fitur baru, desain dan Leni
     tidak disentuh.
-12. **Bahasa Inggris hanya untuk teks antarmuka.** Pilihan bahasa di
-    Pengaturan menerjemahkan semua label, tombol, dan pesan aplikasi di
-    sisi klien, tetapi prosa yang dihasilkan server tetap Bahasa Indonesia:
-    detail peringatan, teks penjelasan sederhana, kesimpulan memo, alasan
-    skor, framing uang, catatan calon token, dan note mode data. Ini
-    disengaja pada pass ini — server tidak diubah untuk itu.
+12. **Bahasa: prosa server dwibahasa.** Pilihan bahasa di Pengaturan
+    (dan deteksi dari ketikan) dikirim ke server lewat header
+    `Accept-Language`; kesimpulan memo, alasan skor, framing uang, baris
+    "yang tidak bisa diperiksa", detail peringatan, teks penjelasan
+    sederhana, alasan kuote, dan label tanggal disajikan dalam bahasa UI
+    yang aktif — termasuk peringatan yang sudah tersimpan, yang disimpan
+    sebagai data mentah (jenis + angka) dan teksnya dibuat saat
+    disajikan. Data contoh mode demo tetap berbahasa Indonesia di
+    sumbernya dan diterjemahkan saat disajikan, sehingga mode Indonesia
+    byte-identik dengan sebelumnya.
+    Nilai bukti mentah (nama kontrol, label sumber) dipetakan di sisi
+    klien seperti sebelumnya.
 13. **Gate peringatan dan interval pantauan belum terbukti end-to-end.**
     Endpoint `/api/settings`, penyimpanan state, gate di jalur pantauan
     otomatis, dan penjadwalan ulang timer sudah diverifikasi lewat
@@ -367,6 +373,7 @@ jalan.
 
 ```
 server.mjs        # server HTTP Node stdlib: static + proxy /api/*
+server-i18n.mjs   # tabel prosa server ID/EN + pemformat tanggal/angka per bahasa
 live-check.mjs    # parsing respons live -> sinyal + evidence (teruji fixture)
 verdict.mjs       # mesin verdict deterministik + template penjelasan + alert
 demo-data.mjs     # snapshot mode demo (ditandai Recorded)

@@ -4,11 +4,12 @@
 // Modul ini tidak memanggil jaringan: server.mjs yang mengambil data, modul ini
 // yang menafsirkannya, supaya penafsirannya bisa diuji dengan fixture.
 import { computeVerdict, buildConclusion, buildMoneyFraming } from './verdict.mjs';
+import { tr, fmtPctL, fmtShareL, fmtGroupL } from './server-i18n.mjs';
 
 const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
-const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+const fmtPct = (n, lang = 'id') => fmtPctL(n, lang);
 // Pangsa statis (bukan perubahan): tanpa tanda '+'.
-const fmtShare = (n) => Number(n).toFixed(1).replace('.', ',') + '%';
+const fmtShare = (n, lang = 'id') => fmtShareL(n, lang);
 
 export function mapAuthority(v) {
   if (v === null || v === undefined || v === '') return 'unknown';
@@ -17,7 +18,7 @@ export function mapAuthority(v) {
   return 'unknown';
 }
 
-export function parseLiveCheck(mint, opts = {}, atLabel) {
+export function parseLiveCheck(mint, opts = {}, atLabel, lang = 'id') {
   const { info, tokenData, topHolders, pool, price, rpc, rug, goplus: goplusData, sellSim, trades, chart } = opts || {};
   const ia = info?.data?.attributes || null;
   const ta = tokenData?.data?.attributes || null;
@@ -55,10 +56,10 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
     ev('Likuiditas pool', fmtUSD(liquidityUsd), liquidityTokenLevel ? 'CoinGecko — token info (total reserve semua pool)' : 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
   } else {
     failed.push('liquidity');
-    ev('Likuiditas pool', 'Gagal diambil', 'CoinGecko — pool Solana', '', 'failed');
+    ev('Likuiditas pool', tr('valFailed', lang), 'CoinGecko — pool Solana', '', 'failed');
   }
   if (poolAgeDays !== null) {
-    ev('Umur pool', `${poolAgeDays} hari`, 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '');
+    ev('Umur pool', tr('valAgeDays', lang, { n: poolAgeDays }), 'CoinGecko — pool Solana', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '');
   }
 
   // --- holder ---
@@ -82,13 +83,13 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
     creatorPct = Number(ia.developer_holding_percentage);
   }
   if (top10Pct !== null) {
-    ev('10 holder terbesar', fmtShare(top10Pct), 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+    ev('10 holder terbesar', fmtShare(top10Pct, lang), 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
   } else {
     failed.push('holders');
-    ev('10 holder terbesar', 'Gagal diambil', 'CoinGecko — top holders', '', 'failed');
+    ev('10 holder terbesar', tr('valFailed', lang), 'CoinGecko — top holders', '', 'failed');
   }
-  if (holderCount !== null) ev('Jumlah holder', holderCount.toLocaleString('id-ID'), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
-  if (creatorPct !== null) ev('Bagian creator', fmtShare(creatorPct), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  if (holderCount !== null) ev('Jumlah holder', fmtGroupL(holderCount, lang), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+  if (creatorPct !== null) ev('Bagian creator', fmtShare(creatorPct, lang), 'CoinGecko — token info', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
 
   // --- otoritas: RPC otoritatif, CoinGecko pembanding ---
   let mintAuthority = 'unknown';
@@ -122,10 +123,10 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
   if (mintAuthority === 'unknown' && freezeAuthority === 'unknown' && cgMint === 'unknown' && cgFreeze === 'unknown') {
     failed.push('authority');
   }
-  ev('Otoritas mint', mintAuthority === 'active' ? 'Masih aktif' : mintAuthority === 'revoked' ? 'Dicabut' : 'Tidak diketahui',
+  ev('Otoritas mint', mintAuthority === 'active' ? tr('valAuthorityActive', lang) : mintAuthority === 'revoked' ? tr('valAuthorityRevoked', lang) : tr('valAuthorityUnknown', lang),
     rpcAuthority ? 'Solana RPC — getAccountInfo' : 'CoinGecko — token info', `https://solscan.io/token/${mint}`,
     mintAuthority === 'unknown' ? 'failed' : 'ok');
-  ev('Otoritas freeze', freezeAuthority === 'active' ? 'Masih aktif' : freezeAuthority === 'revoked' ? 'Dicabut' : 'Tidak diketahui',
+  ev('Otoritas freeze', freezeAuthority === 'active' ? tr('valAuthorityActive', lang) : freezeAuthority === 'revoked' ? tr('valAuthorityRevoked', lang) : tr('valAuthorityUnknown', lang),
     rpcAuthority ? 'Solana RPC — getAccountInfo' : 'CoinGecko — token info', `https://solscan.io/token/${mint}`,
     freezeAuthority === 'unknown' ? 'failed' : 'ok');
   const extensions = rpc?.data?.parsed?.info?.extensions;
@@ -149,10 +150,10 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
   }
   if (priceUsd === null && ta?.price_usd) priceUsd = Number(ta.price_usd);
   if (priceChange24h !== null) {
-    ev('Harga 24 jam', fmtPct(priceChange24h), 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
+    ev('Harga 24 jam', fmtPct(priceChange24h, lang), 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || ''));
   } else {
     failed.push('price');
-    ev('Harga 24 jam', 'Gagal diambil', 'CoinGecko — simple price', '', 'failed');
+    ev('Harga 24 jam', tr('valFailed', lang), 'CoinGecko — simple price', '', 'failed');
   }
 
   // --- honeypot: tidak ada API yang menyediakannya untuk Solana. Bukti
@@ -161,21 +162,21 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
   const honeypot = ia?.is_honeypot === 'yes' ? 'yes' : ia?.is_honeypot === 'no' ? 'no' : 'unknown';
   const coinUrl = 'https://www.coingecko.com/en/coins/' + (ia?.coingecko_coin_id || '');
   if (honeypot === 'yes') {
-    ev('Honeypot', 'Ya — ditandai CoinGecko', 'CoinGecko — token info', coinUrl, 'failed');
+    ev('Honeypot', tr('valHoneypotFlagged', lang), 'CoinGecko — token info', coinUrl, 'failed');
   } else if (sellSim?.status === 'ok') {
-    ev('Honeypot', 'Tidak terdeteksi — simulasi jual berhasil', 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'ok');
+    ev('Honeypot', tr('valHoneypotSimOk', lang), 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'ok');
   } else if (sellSim?.status === 'blocked') {
-    ev('Honeypot', 'Simulasi jual gagal — belum tentu honeypot', 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'failed');
+    ev('Honeypot', tr('valHoneypotSimBlocked', lang), 'Jupiter Ultra + Solana RPC — simulateTransaction (read-only)', `https://solscan.io/token/${mint}`, 'failed');
   } else if (honeypot === 'no') {
-    ev('Honeypot', 'Tidak', 'CoinGecko — token info', coinUrl);
+    ev('Honeypot', tr('valHoneypotNo', lang), 'CoinGecko — token info', coinUrl);
   } else {
-    ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', coinUrl, 'failed');
+    ev('Honeypot', tr('valHoneypotUnknown', lang), 'CoinGecko — token info (is_honeypot: unknown)', coinUrl, 'failed');
   }
   if (rug?.score !== undefined) {
-    ev('Skor RugCheck', `${rug.score} (normalisasi ${rug.score_normalised ?? '?'})`, 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+    ev('Skor RugCheck', tr('valRugScore', lang, { score: rug.score, norm: rug.score_normalised ?? '?' }), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
     const lpPct = rug.markets?.[0]?.lp?.lpLockedPct;
     if (lpPct !== undefined && lpPct !== null) {
-      ev('LP terkunci (RugCheck)', fmtShare(Number(lpPct)), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
+      ev('LP terkunci (RugCheck)', fmtShare(Number(lpPct), lang), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
     }
     if (Array.isArray(rug.risks) && rug.risks.length > 0) {
       ev('Risiko RugCheck', rug.risks.map((r) => r.name).join('; '), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);
@@ -205,16 +206,16 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
       holderCount: goplusData.holder_count ? Number(goplusData.holder_count) : null,
       trustedToken: trusted === 1 || trusted === '1' || trusted === true ? 'yes' : trusted === 0 || trusted === '0' || trusted === false ? 'no' : 'unknown',
     };
-    const flagVal = (v, yesLabel, noLabel) => (v === 'yes' ? yesLabel : v === 'no' ? noLabel : 'Tidak diketahui');
-    ev('GoPlus — bisa mint', flagVal(goplus.mintable, 'Masih bisa mint', 'Tidak bisa mint'), 'GoPlus — token security (Solana)', goplusUrl, goplus.mintable === 'unknown' ? 'failed' : 'ok');
-    ev('GoPlus — bisa dibekukan', flagVal(goplus.freezable, 'Masih bisa dibekukan', 'Tidak bisa dibekukan'), 'GoPlus — token security (Solana)', goplusUrl, goplus.freezable === 'unknown' ? 'failed' : 'ok');
-    ev('GoPlus — metadata bisa diubah', flagVal(goplus.metadataMutable, 'Masih bisa diubah', 'Tidak bisa diubah'), 'GoPlus — token security (Solana)', goplusUrl, goplus.metadataMutable === 'unknown' ? 'failed' : 'ok');
+    const flagVal = (v, yesKey, noKey) => (v === 'yes' ? tr(yesKey, lang) : v === 'no' ? tr(noKey, lang) : tr('valGoPlusUnknown', lang));
+    ev('GoPlus — bisa mint', flagVal(goplus.mintable, 'valGoPlusMintYes', 'valGoPlusMintNo'), 'GoPlus — token security (Solana)', goplusUrl, goplus.mintable === 'unknown' ? 'failed' : 'ok');
+    ev('GoPlus — bisa dibekukan', flagVal(goplus.freezable, 'valGoPlusFreezeYes', 'valGoPlusFreezeNo'), 'GoPlus — token security (Solana)', goplusUrl, goplus.freezable === 'unknown' ? 'failed' : 'ok');
+    ev('GoPlus — metadata bisa diubah', flagVal(goplus.metadataMutable, 'valGoPlusMetaYes', 'valGoPlusMetaNo'), 'GoPlus — token security (Solana)', goplusUrl, goplus.metadataMutable === 'unknown' ? 'failed' : 'ok');
     if (goplus.transferHook) {
-      ev('GoPlus — transfer hook', 'Ada', 'GoPlus — token security (Solana)', goplusUrl);
+      ev('GoPlus — transfer hook', tr('valGoPlusHook', lang), 'GoPlus — token security (Solana)', goplusUrl);
     }
   } else {
     goplus = { status: 'unavailable' };
-    ev('GoPlus — suplemen', 'Tidak menjawab', 'GoPlus — token security (Solana, gagal dijangkau)', '', 'failed');
+    ev('GoPlus — suplemen', tr('valGoPlusNoAnswer', lang), 'GoPlus — token security (Solana, gagal dijangkau)', '', 'failed');
   }
 
   // --- fee transfer Token-2022: deterministik. RugCheck dulu, lalu ekstensi
@@ -240,17 +241,17 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
     feePct = 0; feeSource = 'Solana RPC — program SPL Token klasik';
   }
   if (feePct !== null) {
-    ev('Fee transfer', feePct === 0 ? '0% — tidak ada fee' : feePct + '% dari setiap transfer', feeSource, `https://solscan.io/token/${mint}`, feePct > 0 ? 'failed' : 'ok');
+    ev('Fee transfer', feePct === 0 ? tr('valFeeZero', lang) : tr('valFeePct', lang, { pct: feePct }), feeSource, `https://solscan.io/token/${mint}`, feePct > 0 ? 'failed' : 'ok');
   } else {
-    ev('Fee transfer', 'Tidak dilaporkan', 'RugCheck + Solana RPC', '', 'failed');
+    ev('Fee transfer', tr('valFeeUnknown', lang), 'RugCheck + Solana RPC', '', 'failed');
   }
 
   // --- riwayat jual pool: suplemen perilaku. Gagal diambil = tidak ada baris.
   if (trades && Number.isFinite(trades.total)) {
     const ok = trades.sells > 0;
-    ev('Jual di riwayat pool', ok ? `${trades.sells} jual dari ${trades.total} trade terakhir` : `0 jual dari ${trades.total} trade terakhir`, 'GeckoTerminal — riwayat trade pool (publik)', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '', ok ? 'ok' : 'failed');
+    ev('Jual di riwayat pool', ok ? tr('valTradesSome', lang, { sells: trades.sells, total: trades.total }) : tr('valTradesZero', lang, { total: trades.total }), 'GeckoTerminal — riwayat trade pool (publik)', poolAddress ? `https://www.geckoterminal.com/solana/pools/${poolAddress}` : '', ok ? 'ok' : 'failed');
   } else if (trades?.failed) {
-    ev('Jual di riwayat pool', 'Gagal diambil', 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed');
+    ev('Jual di riwayat pool', tr('valFailed', lang), 'GeckoTerminal — riwayat trade pool (publik)', '', 'failed');
   }
 
   // --- kontrol transfer: deterministik dari ekstensi on-chain. RPC adalah
@@ -265,34 +266,35 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
   const controls = [];
   let controlsKnown = false;
   const controlsSources = [];
+  const ctl = (key) => tr(key, lang);
   if (Array.isArray(extensions)) {
     controlsKnown = true; controlsSources.push('Solana RPC — ekstensi Token-2022');
-    if (extensions.some((e) => e.extension === 'transferHook') && !controls.includes('transfer hook')) controls.push('transfer hook');
-    if (extensions.some((e) => e.extension === 'permanentDelegate') && !controls.includes('delegasi permanen')) controls.push('delegasi permanen');
-    if (extensions.some((e) => e.extension === 'pausable') && !controls.includes('bisa dijeda')) controls.push('bisa dijeda');
-    if (extensions.some((e) => e.extension === 'nonTransferable') && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+    if (extensions.some((e) => e.extension === 'transferHook') && !controls.includes(ctl('controlTransferHook'))) controls.push(ctl('controlTransferHook'));
+    if (extensions.some((e) => e.extension === 'permanentDelegate') && !controls.includes(ctl('controlDelegate'))) controls.push(ctl('controlDelegate'));
+    if (extensions.some((e) => e.extension === 'pausable') && !controls.includes(ctl('controlPausable'))) controls.push(ctl('controlPausable'));
+    if (extensions.some((e) => e.extension === 'nonTransferable') && !controls.includes(ctl('controlNonTransferable'))) controls.push(ctl('controlNonTransferable'));
   }
   const rugExt = rug?.token_extensions;
   if (rugExt && typeof rugExt === 'object') {
     controlsKnown = true; if (!controlsSources.includes('RugCheck')) controlsSources.push('RugCheck');
-    if (rugExt.transferHook && !controls.includes('transfer hook')) controls.push('transfer hook');
-    if (rugExt.permanentDelegate && !controls.includes('delegasi permanen')) controls.push('delegasi permanen');
-    if (rugExt.pausableConfig && !controls.includes('bisa dijeda')) controls.push('bisa dijeda');
-    if (rugExt.nonTransferable && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+    if (rugExt.transferHook && !controls.includes(ctl('controlTransferHook'))) controls.push(ctl('controlTransferHook'));
+    if (rugExt.permanentDelegate && !controls.includes(ctl('controlDelegate'))) controls.push(ctl('controlDelegate'));
+    if (rugExt.pausableConfig && !controls.includes(ctl('controlPausable'))) controls.push(ctl('controlPausable'));
+    if (rugExt.nonTransferable && !controls.includes(ctl('controlNonTransferable'))) controls.push(ctl('controlNonTransferable'));
   }
   if (goplusData) {
     controlsKnown = true; if (!controlsSources.includes('GoPlus')) controlsSources.push('GoPlus');
-    if (Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length && !controls.includes('transfer hook')) controls.push('transfer hook');
+    if (Array.isArray(goplusData.transfer_hook) && goplusData.transfer_hook.length && !controls.includes(ctl('controlTransferHook'))) controls.push(ctl('controlTransferHook'));
     // GoPlus mengembalikan string '0'/'1' untuk non_transferable — terima keduanya.
-    if (Number(goplusData.non_transferable) === 1 && !controls.includes('tidak bisa ditransfer')) controls.push('tidak bisa ditransfer');
+    if (Number(goplusData.non_transferable) === 1 && !controls.includes(ctl('controlNonTransferable'))) controls.push(ctl('controlNonTransferable'));
   }
   if (!controlsKnown && rpc?.owner === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA') {
     controlsKnown = true; controlsSources.push('Solana RPC — program SPL Token klasik');
   }
   if (controlsKnown) {
-    ev('Kontrol transfer', controls.length ? 'Ada: ' + controls.join(', ') : 'Tidak ada — program token tidak bisa memblokir jual', controlsSources.join(' + '), `https://solscan.io/token/${mint}`, controls.length ? 'failed' : 'ok');
+    ev('Kontrol transfer', controls.length ? tr('valControlsPrefix', lang) + controls.join(', ') : tr('valControlsNone', lang), controlsSources.join(' + '), `https://solscan.io/token/${mint}`, controls.length ? 'failed' : 'ok');
   } else {
-    ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'failed');
+    ev('Kontrol transfer', tr('valControlsUnknown', lang), 'Solana RPC + RugCheck + GoPlus', '', 'failed');
   }
 
   // Simulasi jual, fee transfer, riwayat jual, dan kontrol transfer adalah
@@ -303,22 +305,22 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
     priceChange24h, poolAgeDays, holderCount,
     gtVerified: ia?.gt_verified ?? null, honeypot, creatorPct, failed,
   };
-  const { verdict, score, breakdown, capped, floored } = computeVerdict(signals);
+  const { verdict, score, breakdown, capped, floored } = computeVerdict(signals, lang);
   const name = ia?.name || 'Token';
   const symbol = ia?.symbol || '';
   const unknownLines = [];
-  if (honeypot === 'unknown' && sellSim?.status !== 'ok' && sellSim?.status !== 'blocked') unknownLines.push('Honeypot: tidak bisa dipastikan dari data CoinGecko untuk Solana — simulasi jual tidak tersedia sebagai bukti.');
-  if (sellSim?.status === 'ok') unknownLines.push('Simulasi jual hanya membuktikan token bisa dijual saat pemeriksaan ini, untuk jumlah yang diuji — aturan token masih bisa diubah pemilik sesudahnya.');
-  if (sellSim?.status === 'blocked') unknownLines.push('Simulasi jual gagal — ini bukan vonis honeypot: kuote bisa basi atau RPC sedang gangguan. Ulangi pemeriksaan sebelum memutuskan.');
-  if (feePct !== null && feePct > 0) unknownLines.push(`Fee transfer ${feePct}% memotong hasil setiap transfer/jual — perhitungkan sebelum memutuskan.`);
-  if (feePct === null) unknownLines.push('Fee transfer: tidak bisa diperiksa dari sumber yang menjawab saat pemeriksaan ini.');
-  if (trades && trades.total > 0 && trades.sells === 0) unknownLines.push('Riwayat pool tidak menunjukkan satu pun penjualan yang berhasil — pola ini pantas dicurigai, tapi bukan bukti honeypot.');
-  if (!controlsKnown) unknownLines.push('Kontrol transfer (hook/delegasi/jeda): tidak bisa dipastikan — tidak ada sumber ekstensi yang menjawab.');
-  if (controls.length) unknownLines.push(`Kontrol transfer ditemukan (${controls.join(', ')}) — program/otoritas ini bisa memblokir transfer atau jual; baca detailnya sebelum memutuskan.`);
-  if (!rug || rug.score === undefined) unknownLines.push('Skor RugCheck: suplemen tidak menjawab saat pemeriksaan ini.');
-  if (!goplusData) unknownLines.push('GoPlus (sumber kedua untuk otoritas & metadata): tidak menjawab saat pemeriksaan ini.');
-  if (creatorPct === null) unknownLines.push('Riwayat creator: tidak tersedia dari sumber yang dipakai agen.');
-  if (failed.length > 0) unknownLines.push(`Cek yang gagal: ${failed.join(', ')} — angka yang hilang tidak dikarang, dan verdict tidak mengada-ada dari data yang tidak ada.`);
+  if (honeypot === 'unknown' && sellSim?.status !== 'ok' && sellSim?.status !== 'blocked') unknownLines.push(tr('unkHoneypot', lang));
+  if (sellSim?.status === 'ok') unknownLines.push(tr('unkSimOk', lang));
+  if (sellSim?.status === 'blocked') unknownLines.push(tr('unkSimBlocked', lang));
+  if (feePct !== null && feePct > 0) unknownLines.push(tr('unkFeePct', lang, { pct: feePct }));
+  if (feePct === null) unknownLines.push(tr('unkFeeUnknown', lang));
+  if (trades && trades.total > 0 && trades.sells === 0) unknownLines.push(tr('unkNoSells', lang));
+  if (!controlsKnown) unknownLines.push(tr('unkControlsUnknown', lang));
+  if (controls.length) unknownLines.push(tr('unkControlsFound', lang, { controls: controls.join(', ') }));
+  if (!rug || rug.score === undefined) unknownLines.push(tr('unkRugMissing', lang));
+  if (!goplusData) unknownLines.push(tr('unkGoPlusMissing', lang));
+  if (creatorPct === null) unknownLines.push(tr('unkCreatorMissing', lang));
+  if (failed.length > 0) unknownLines.push(tr('unkFailedChecks', lang, { failed: failed.join(', ') }));
 
   return {
     recorded: false,
@@ -329,8 +331,8 @@ export function parseLiveCheck(mint, opts = {}, atLabel) {
       poolAddress, dex: poolDex,
     },
     signals, verdict, score, breakdown, capped, floored,
-    conclusion: buildConclusion({ name, verdict, score, breakdown, signals }),
-    moneyFraming: buildMoneyFraming(priceChange24h),
+    conclusion: buildConclusion({ name, verdict, score, breakdown, signals }, lang),
+    moneyFraming: buildMoneyFraming(priceChange24h, lang),
     unknownLines, conflict, evidence, goplus, sellSim: sellSim ?? null, trades: trades ?? null, chart: chart ?? null, transferControls: controlsKnown ? controls : null,
     pool: { address: poolAddress, dex: poolDex, createdAt: pool?.attributes?.pool_created_at || null, ageDays: poolAgeDays, lockedLiquidityPct: pool?.attributes?.locked_liquidity_percentage ?? null },
     price: { usd: priceUsd, change24h: priceChange24h },

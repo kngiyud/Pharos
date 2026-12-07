@@ -9,8 +9,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, detectThresholdCross, VERDICT_LABELS,
+  computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, detectThresholdCross, renderAlertText, VERDICT_LABELS,
 } from './verdict.mjs';
+import {
+  langOf, bodyLang, tr, compareFew, fmtPrice, formatDateLabel, formatChartHourLabel, formatChartDayLabel,
+  translateDateLabel, translateDemoCheck, translateServedAlert,
+} from './server-i18n.mjs';
 import { parseLiveCheck, mapAuthority } from './live-check.mjs';
 import {
   DEMO_TIME, DEMO_TIME_LABEL, DEMO_CHECKS, DEMO_HISTORY, DEMO_WATCH,
@@ -30,17 +34,8 @@ const SOL_MINT = 'So11111111111111111111111111111111111111112';
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const fmtUSD = (n) => '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
 const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
-// Harga per token bisa sangat kecil (mis. $0,0000188): tampilkan angka berarti,
-// bukan $0 hasil pembulatan fmtUSD.
-const fmtPrice = (n) => {
-  if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
-  const v = Number(n);
-  if (v >= 1000) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 0 });
-  if (v >= 1) return '$' + v.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  return '$' + v.toPrecision(3);
-};
-const nowLabel = () =>
-  new Date().toLocaleString('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':') + ' WIB';
+// fmtPrice pindah ke server-i18n.mjs (dipakai juga renderAlertText).
+const nowLabel = (lang = 'id') => formatDateLabel(new Date(), lang);
 
 // ---------- state ----------
 // Pengaturan server: peringatan otomatis + interval pantauan. Default
@@ -199,7 +194,7 @@ async function simulateSell(mint, holders, decimals) {
   }
 }
 
-async function ohlcvFetch(poolAddress) {
+async function ohlcvFetch(poolAddress, lang = 'id') {
   // Chart harga dari CoinGecko Pro (OHLCV pool, kunci Analyst yang sama,
   // server-side). Best-effort: gagal = null, memo menulis "tidak tersedia"
   // dengan jujur. Daftar API datang terbaru-dulu — diurutkan menaik.
@@ -219,8 +214,8 @@ async function ohlcvFetch(poolAddress) {
       pts.sort((a, b) => a[0] - b[0]);
       return pts.map(([, label, close]) => [label, close]);
     };
-    const hour = pick(h, (ts) => new Date(ts * 1000).toLocaleString('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).replace('.', ':'));
-    const day = pick(d, (ts) => new Date(ts * 1000).toLocaleString('id-ID', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }));
+    const hour = pick(h, (ts) => formatChartHourLabel(ts, lang));
+    const day = pick(d, (ts) => formatChartDayLabel(ts, lang));
     if (!hour?.length && !day?.length) return null;
     return { hour: hour || [], day: day || [] };
   } catch {
@@ -246,6 +241,7 @@ async function poolTrades(poolAddress) {  // Riwayat jual pool dari endpoint pub
 }
 
 async function liveCheck(mint, opts = {}) {
+  const lang = opts.lang || 'id';
   // Langkah 1: info dulu — simbolnya dipakai untuk mencari pool, karena
   // pencarian pool memakai NAMA/SIMBOL, bukan alamat mint (terverifikasi:
   // query=alamat mengembalikan 0 pool; query=simbol + filter base_token cocok).
@@ -289,7 +285,7 @@ async function liveCheck(mint, opts = {}) {
   const [sellSim, trades, chart] = await Promise.all([
     opts.withSimulation === false ? null : simulateSell(mint, holders, decimals),
     poolTrades(poolAddress),
-    ohlcvFetch(poolAddress),
+    ohlcvFetch(poolAddress, lang),
   ]);
 
   // Token tidak terindeks sama sekali -> tidak ada hasil. Tapi bila RPC
@@ -298,11 +294,12 @@ async function liveCheck(mint, opts = {}) {
   const nothingFound = !info && !tokenData && !pool && !price && !rpc && !rug && !goplus;
   if (nothingFound) return null;
 
-  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus, sellSim, trades, chart }, nowLabel());
+  return parseLiveCheck(mint, { info, tokenData, topHolders, pool, price, rpc, rug, goplus, sellSim, trades, chart }, nowLabel(lang), lang);
 }
 
 async function runCheck(mint, opts = {}) {
-  if (MODE === 'demo') return demoCheckFor(mint);
+  const lang = opts.lang || 'id';
+  if (MODE === 'demo') return translateDemoCheck(demoCheckFor(mint), lang, computeVerdict);
   const result = await liveCheck(mint, opts);
   return result; // null = tidak ada hasil
 }
@@ -341,30 +338,46 @@ function applyAlertsFor(check, prevSignals, prevPriceUsd) {
   const newPrice = check.price?.usd;
   if (typeof threshold === 'number' && detectThresholdCross(prevPriceUsd, newPrice, threshold)) {
     alerts.push({
-      type: 'threshold', title: 'Harga melewati ambang',
-      detail: `Harga ${check.token.name} ${newPrice > prevPriceUsd ? 'naik' : 'turun'} melewati ambang ${fmtPrice(threshold)} — dari ${fmtPrice(prevPriceUsd)} menjadi ${fmtPrice(newPrice)}.`,
-      before: fmtPrice(prevPriceUsd), after: fmtPrice(newPrice),
-      source: 'Agen — ambang harga (harga CoinGecko)', url: '',
+      type: 'threshold', vals: { threshold, prevPriceUsd, newPrice },
+      sourceKey: 'threshold', url: '',
     });
   }
   const fresh = [];
   for (const a of alerts) {
-    const key = `${check.token.address}|${a.type}|${a.before}|${a.after}`;
+    // Kunci dedupe dari nilai MENTAH (bukan prosa) agar tidak bergantung bahasa.
+    const key = `${check.token.address}|${a.type}|${JSON.stringify(a.vals)}`;
     if (state.alertKeys.has(key)) continue;
     state.alertKeys.add(key);
+    // Disimpan sebagai deskriptor (vals) — prosa dibuat saat disajikan
+    // (serveAlert) agar mengikuti bahasa UI yang aktif.
     const alert = {
       id: `alert-${Date.now()}-${Math.floor(Math.random() * 1e6)}`,
       address: check.token.address, name: check.token.name, type: a.type,
-      title: a.title, detail: a.detail, before: a.before, after: a.after,
-      at: check.fetchedAt, atLabel: check.fetchedAtLabel, read: false,
+      vals: a.vals,
+      at: check.fetchedAt, read: false,
       recorded: !!check.recorded,
-      source: a.source || 'Agen — rules verdict',
+      sourceKey: a.sourceKey || 'agent',
       url: a.url !== undefined ? a.url : `https://solscan.io/token/${check.token.address}`,
     };
     state.alerts.unshift(alert);
     fresh.push(alert);
   }
   return fresh;
+}
+
+// Peringatan tersimpan disajikan dalam bahasa yang diminta: deskriptor
+// (vals) dirender di sini; peringatan lama tanpa vals (dan contoh demo)
+// lewat jalur terjemahan fixture seperti sebelumnya.
+function serveAlert(a, lang) {
+  if (!a || !a.vals) return translateServedAlert(a, lang);
+  const text = renderAlertText(a.type, a.vals, a.name, lang);
+  const d = a.at ? new Date(a.at) : null;
+  return {
+    ...a,
+    ...text,
+    atLabel: d && !Number.isNaN(d.getTime()) ? formatDateLabel(d, lang) : translateDateLabel(a.atLabel, lang),
+    source: tr(a.sourceKey === 'threshold' ? 'alertSourceThreshold' : 'alertSourceAgent', lang),
+  };
 }
 
 async function recheckWatchlist() {
@@ -375,7 +388,11 @@ async function recheckWatchlist() {
       const prevVerdict = w.verdict;
       const prevScore = w.score;
       const prevPriceUsd = typeof w.lastPriceUsd === 'number' ? w.lastPriceUsd : null;
-      const check = await runCheck(w.address, { withSimulation: false });
+      // Bahasa peringatan baru mengikuti bahasa saat pantauan dibuat
+      // (w.lang); tanpa itu, default 'id'. Peringatan yang sudah tersimpan
+      // mempertahankan bahasanya.
+      const lang = w.lang || 'id';
+      const check = await runCheck(w.address, { withSimulation: false, lang });
       if (!check) { results.push({ address: w.address, ok: false }); continue; }
       const watched = state.watch.find((x) => x.address === w.address);
       if (watched) {
@@ -518,12 +535,13 @@ async function handleRequest(req, res) {
   }
 
   if (p === '/api/settings' && req.method === 'POST') {
+    const lang = langOf(req);
     const body = await readBody(req);
     if (body.alertsEnabled !== undefined && typeof body.alertsEnabled !== 'boolean') {
-      return sendJson(res, 400, { error: 'alertsEnabled harus boolean.' });
+      return sendJson(res, 400, { error: tr('errAlertsBool', lang) });
     }
     if (body.watchIntervalMin !== undefined && ![5, 15, 30, 60].includes(body.watchIntervalMin)) {
-      return sendJson(res, 400, { error: 'watchIntervalMin harus salah satu dari 5, 15, 30, 60.' });
+      return sendJson(res, 400, { error: tr('errInterval', lang) });
     }
     if (body.alertsEnabled !== undefined) state.settings.alertsEnabled = body.alertsEnabled;
     if (body.watchIntervalMin !== undefined) state.settings.watchIntervalMin = body.watchIntervalMin;
@@ -541,7 +559,7 @@ async function handleRequest(req, res) {
     // Live: cari pool lewat CoinGecko, kumpulkan calon unik per base token.
     const r = await cgGet('/onchain/search/pools', { query: q, network: 'solana' });
     if (!r.ok || !Array.isArray(r.json?.data)) {
-      return sendJson(res, 200, { candidates: [], recorded: false, error: 'Pencarian gagal — coba lagi.' });
+      return sendJson(res, 200, { candidates: [], recorded: false, error: tr('errSearchFailed', langOf(req)) });
     }
     const byMint = new Map();
     for (const pool of r.json.data) {
@@ -579,13 +597,14 @@ async function handleRequest(req, res) {
   }
 
   if (p === '/api/check' && req.method === 'GET') {
+    const lang = langOf(req);
     const address = (url.searchParams.get('address') || '').trim();
-    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid (harus 32–44 karakter base58).' });
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddress', lang) });
     try {
-      const check = await runCheck(address);
+      const check = await runCheck(address, { lang });
       if (!check) {
         return sendJson(res, 200, { noResults: true, address, recorded: MODE === 'demo',
-          message: 'Token tidak ditemukan di indeks CoinGecko. Token bonding-curve yang belum lulus atau token yang belum terindeks tidak bisa diperiksa agen ini.' });
+          message: tr('errNoResults', lang) });
       }
       // Cek generik (alamat tak dikenal di mode demo) tidak masuk riwayat:
       // kalau tidak, riwayat bersama terisi entri HIGH menakutkan yang tidak
@@ -594,13 +613,14 @@ async function handleRequest(req, res) {
       saveState();
       return sendJson(res, 200, check);
     } catch (e) {
-      return sendJson(res, 502, { error: 'Pemeriksaan gagal — sumber data tidak menjawab. Coba lagi.' });
+      return sendJson(res, 502, { error: tr('errCheckFailed', lang) });
     }
   }
 
   if (p === '/api/compare' && req.method === 'GET') {
+    const lang = langOf(req);
     const address = (url.searchParams.get('address') || '').trim();
-    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddressShort', lang) });
     if (MODE === 'demo') {
       return sendJson(res, 200, { items: demoCompareFor(address), recorded: true });
     }
@@ -675,24 +695,25 @@ async function handleRequest(req, res) {
         });
         if (items.length >= 3) break;
       }
-      return sendJson(res, 200, { items, recorded: false, note: items.length < 3 ? 'Hanya menemukan ' + items.length + ' pembanding.' : null });
+      return sendJson(res, 200, { items, recorded: false, note: items.length < 3 ? compareFew(items.length, lang) : null });
     } catch {
-      return sendJson(res, 502, { error: 'Perbandingan gagal — sumber data tidak menjawab.' });
+      return sendJson(res, 502, { error: tr('errCompareFailed', lang) });
     }
   }
 
   if (p === '/api/quote' && req.method === 'GET') {
+    const lang = langOf(req);
     const inputMint = (url.searchParams.get('inputMint') || '').trim();
     const amount = (url.searchParams.get('amount') || '').trim();
     if (!BASE58.test(inputMint) || !/^\d+$/.test(amount)) {
-      return sendJson(res, 400, { error: 'Parameter kuote tidak valid.' });
+      return sendJson(res, 400, { error: tr('errQuoteParam', lang) });
     }
     if (MODE === 'demo') {
-      return sendJson(res, 200, { available: false, reason: 'Mode demo: simulasi jual tidak tersedia — jalurnya tidak tervalidasi dari data contoh.' });
+      return sendJson(res, 200, { available: false, reason: tr('quoteDemo', lang) });
     }
     const q = await jupiterQuote(inputMint, amount);
     if (!q.ok) {
-      return sendJson(res, 200, { available: false, reason: 'Kuote Jupiter tidak menjawab — simulasi jual tidak bisa divalidasi saat ini. Ini bukan bukti token tidak bisa dijual.' });
+      return sendJson(res, 200, { available: false, reason: tr('quoteJupiterDown', lang) });
     }
     return sendJson(res, 200, {
       available: true, source: q.source, inAmount: q.inAmount, outAmount: q.outAmount,
@@ -701,7 +722,14 @@ async function handleRequest(req, res) {
   }
 
   if (p === '/api/history' && req.method === 'GET') {
-    return sendJson(res, 200, { history: state.history, recorded: MODE === 'demo' });
+    const lang = langOf(req);
+    // Label tanggal diterjemahkan saat disajikan (tanpa mengubah state) agar
+    // riwayat yang tersimpan dalam satu bahasa tetap tampil benar di bahasa lain.
+    const history = state.history.map((h) => ({
+      ...h,
+      checkedAtLabel: h.checkedAtLabel ? translateDateLabel(h.checkedAtLabel, lang) : h.checkedAtLabel,
+    }));
+    return sendJson(res, 200, { history, recorded: MODE === 'demo' });
   }
 
   if (p === '/api/history' && req.method === 'DELETE') {
@@ -712,19 +740,26 @@ async function handleRequest(req, res) {
   }
 
   if (p === '/api/watch' && req.method === 'GET') {
-    return sendJson(res, 200, { watch: state.watch, alerts: state.alerts, recorded: MODE === 'demo' });
+    const lang = langOf(req);
+    const watch = state.watch.map((w) => ({
+      ...w,
+      lastCheckedAtLabel: w.lastCheckedAtLabel ? translateDateLabel(w.lastCheckedAtLabel, lang) : w.lastCheckedAtLabel,
+    }));
+    const alerts = state.alerts.map((a) => serveAlert(a, lang));
+    return sendJson(res, 200, { watch, alerts, recorded: MODE === 'demo' });
   }
 
   if (p === '/api/watch' && req.method === 'POST') {
     const body = await readBody(req);
+    const lang = bodyLang(body, req);
     const address = String(body.address || '').trim();
-    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddressShort', lang) });
     if (state.watch.some((w) => w.address === address)) {
       return sendJson(res, 200, { ok: true, already: true });
     }
     try {
-      const check = await runCheck(address);
-      if (!check) return sendJson(res, 200, { ok: false, error: 'Token tidak ditemukan — tidak bisa dipantau.' });
+      const check = await runCheck(address, { lang });
+      if (!check) return sendJson(res, 200, { ok: false, error: tr('errNotFoundWatch', lang) });
       state.watch.unshift({
         address, name: check.token.name, symbol: check.token.symbol,
         verdict: check.verdict, score: check.score, signals: check.signals,
@@ -732,45 +767,49 @@ async function handleRequest(req, res) {
         recorded: !!check.recorded,
         thresholdUsd: null,
         lastPriceUsd: typeof check.price?.usd === 'number' ? check.price.usd : null,
+        lang,
       });
       recordHistory(check);
       saveState();
       return sendJson(res, 200, { ok: true });
     } catch {
-      return sendJson(res, 502, { error: 'Gagal menambah pantauan — sumber data tidak menjawab.' });
+      return sendJson(res, 502, { error: tr('errWatchAddFailed', lang) });
     }
   }
 
   if (p === '/api/watch/threshold' && req.method === 'POST') {
     const body = await readBody(req);
+    const lang = bodyLang(body, req);
     const address = String(body.address || '').trim();
-    if (!BASE58.test(address)) return sendJson(res, 400, { error: 'Alamat mint tidak valid.' });
+    if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddressShort', lang) });
     let t = body.thresholdUsd;
     if (t === null || t === '' || t === undefined) {
       t = null;
     } else {
       t = Number(t);
-      if (!Number.isFinite(t) || t <= 0) return sendJson(res, 400, { error: 'Ambang harus angka lebih dari 0 (USD).' });
+      if (!Number.isFinite(t) || t <= 0) return sendJson(res, 400, { error: tr('errThreshold', lang) });
     }
     let w = state.watch.find((x) => x.address === address);
     if (!w) {
       try {
-        const check = await runCheck(address);
-        if (!check) return sendJson(res, 200, { ok: false, error: 'Token tidak ditemukan — tidak bisa dipantau.' });
+        const check = await runCheck(address, { lang });
+        if (!check) return sendJson(res, 200, { ok: false, error: tr('errNotFoundWatch', lang) });
         w = {
           address, name: check.token.name, symbol: check.token.symbol,
           verdict: check.verdict, score: check.score, signals: check.signals,
           lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
           recorded: !!check.recorded, thresholdUsd: null,
           lastPriceUsd: typeof check.price?.usd === 'number' ? check.price.usd : null,
+          lang,
         };
         state.watch.unshift(w);
         recordHistory(check);
       } catch {
-        return sendJson(res, 502, { error: 'Gagal menambah pantauan — sumber data tidak menjawab.' });
+        return sendJson(res, 502, { error: tr('errWatchAddFailed', lang) });
       }
     }
     w.thresholdUsd = t;
+    w.lang = lang;
     saveState();
     return sendJson(res, 200, { ok: true, thresholdUsd: w.thresholdUsd, lastPriceUsd: w.lastPriceUsd ?? null });
   }
@@ -792,7 +831,7 @@ async function handleRequest(req, res) {
 
   if (p === '/api/check-now' && req.method === 'POST') {
     const results = await recheckWatchlist();
-    return sendJson(res, 200, { ok: true, results, checkedAtLabel: nowLabel(), recorded: MODE === 'demo' });
+    return sendJson(res, 200, { ok: true, results, checkedAtLabel: nowLabel(langOf(req)), recorded: MODE === 'demo' });
   }
 
   if (p === '/api/alerts/read' && req.method === 'POST') {
@@ -804,14 +843,15 @@ async function handleRequest(req, res) {
   }
 
   if (p === '/api/explain' && req.method === 'GET') {
+    const lang = langOf(req);
     const address = (url.searchParams.get('address') || '').trim();
     const entry = state.history.find((h) => h.address === address);
-    if (!entry) return sendJson(res, 404, { error: 'Belum ada pemeriksaan untuk token ini.' });
+    if (!entry) return sendJson(res, 404, { error: tr('errNoHistoryExplain', lang) });
     const check = MODE === 'demo' ? demoCheckFor(address) : null;
     const signals = check ? check.signals : entry.signals;
     const verdict = check ? check.verdict : entry.verdict;
     const name = entry.name;
-    const lines = buildSimpleExplanation({ name, verdict, signals });
+    const lines = buildSimpleExplanation({ name, verdict, signals }, lang);
     return sendJson(res, 200, { lines, recorded: MODE === 'demo' });
   }
 

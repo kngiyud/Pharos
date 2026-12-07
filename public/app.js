@@ -9,9 +9,11 @@ const logoImgHTML = (imageUrl, name) => imageUrl
   ? '<img src="/api/logo?u=' + encodeURIComponent(imageUrl) + '" alt="Logo ' + esc(name) + '" onerror="this.remove()">'
   : '';
 const fmtUSD = (n) => n === null || n === undefined ? '—' : '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
-const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+const fmtPct = (n) => n === null || n === undefined ? '—' : (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', lang === 'en' ? '.' : ',') + '%';
 // Pangsa statis (bukan perubahan): tanpa tanda '+'.
-const fmtShare = (n) => n === null || n === undefined ? '—' : Number(n).toFixed(1).replace('.', ',') + '%';
+const fmtShare = (n) => n === null || n === undefined ? '—' : Number(n).toFixed(1).replace('.', lang === 'en' ? '.' : ',') + '%';
+// Grup angka mengikuti bahasa UI (id-ID vs en-US).
+const numLocale = () => (lang === 'en' ? 'en-US' : 'id-ID');
 // Harga per token bisa sangat kecil: tampilkan angka berarti, bukan $0.
 const fmtPrice = (n) => {
   if (n === null || n === undefined || !Number.isFinite(Number(n))) return '—';
@@ -22,7 +24,7 @@ const fmtPrice = (n) => {
 };
 const shortAddr = (a) => a && a.length > 12 ? a.slice(0, 6) + '…' + a.slice(-4) : (a || '');
 function holdersText(n) {
-  const num = Number(n).toLocaleString('id-ID');
+  const num = Number(n).toLocaleString(numLocale());
   if (Number(n) === 1) return t('memo.holderOne', { n: num });
   return t('memo.holders', { n: num });
 }
@@ -594,8 +596,24 @@ function verdictLabel(v) { const s = t('verdict.' + v); return s === 'verdict.' 
 // di mode EN tampilkan label bahasa aktif, sisanya apa adanya.
 const VERDICT_LABEL_TO_KEY = { 'RISIKO RENDAH': 'LOW', 'WASPADA': 'WATCH', 'RISIKO TINGGI': 'HIGH' };
 function verdictText(v) {
+  if (v === null || v === undefined) return v;
   const k = VERDICT_LABEL_TO_KEY[String(v)];
-  return lang === 'en' && k ? verdictLabel(k) : v;
+  if (lang === 'en' && k) return verdictLabel(k);
+  return lang === 'en' ? reformatIdNumber(String(v)) : v;
+}
+// Angka format Indonesia dalam literal contoh ('40,8%' / '$184.912' /
+// '1.015.203'): ubah pemisahnya ke gaya en-US. Pola dibatasi bentuk
+// tak-ambigu; nilai live EN (sudah gaya en-US) tidak cocok sehingga lolos
+// utuh. Harga kecil '$0.00000191' sengaja tidak cocok (grup desimal bukan
+// ribuan).
+function reformatIdNumber(s) {
+  let m = s.match(/^([+-]?[\d.]+),(\d+)%$/);
+  if (m) return m[1].replace(/\./g, '') + '.' + m[2] + '%';
+  m = s.match(/^\$(\d{1,3}(?:\.\d{3})+)$/);
+  if (m) return '$' + Number(m[1].replace(/\./g, '')).toLocaleString('en-US');
+  m = s.match(/^(\d{1,3}(?:\.\d{3})+)$/);
+  if (m) return m[1].replace(/\./g, ',');
+  return s;
 }
 // Alasan kuote server yang tetap (2 string) diterjemahkan di klien;
 // alasan lain tampil apa adanya.
@@ -636,7 +654,7 @@ let chatAbort = null;
 let pendingChatCheck = null;
 
 async function api(path, opts) {
-  const res = await fetch(path, opts);
+  const res = await fetch(path, { ...opts, headers: { 'Accept-Language': lang, ...(opts && opts.headers ? opts.headers : {}) } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status));
   return data;
@@ -748,7 +766,7 @@ function chartCap(check) {
   // Harga pertama 0 / bukan angka: perubahan % tidak terdefinisi — tampilkan
   // sebagai tidak tersedia, bukan Infinity/NaN.
   const chg = (typeof first === 'number' && Number.isFinite(first) && first !== 0 && Number.isFinite(last)) ? (last / first - 1) * 100 : null;
-  const chgText = (chg === null || !Number.isFinite(chg)) ? t('chart.changeUnavailable') : per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', ',') + '%';
+  const chgText = (chg === null || !Number.isFinite(chg)) ? t('chart.changeUnavailable') : per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', lang === 'en' ? '.' : ',') + '%';
   return '<b>' + esc(data[i][0]) + ' WIB · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + chgText;
 }
 
@@ -1055,7 +1073,7 @@ async function chatStartCheck(addr) {
     if (entry.stepIdx < 4) { entry.stepIdx++; renderChatMsgs(); }
   }, 700);
   try {
-    const res = await fetch('/api/check?address=' + encodeURIComponent(addr), { signal: chatAbort.signal });
+    const res = await fetch('/api/check?address=' + encodeURIComponent(addr), { signal: chatAbort.signal, headers: { 'Accept-Language': lang } });
     const check = await res.json().catch(() => ({}));
     clearInterval(timer);
     chatAbort = null;
@@ -1202,7 +1220,7 @@ async function loadThresholdCard(check) {
   render();
   if (delBtn) delBtn.onclick = async () => {
     try {
-      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: null }) });
+      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: null, lang }) });
       if (!r.ok) { toast(r.error || t('threshold.deleteFailed')); return; }
       entry = { thresholdUsd: null, lastPriceUsd: r.lastPriceUsd };
       input.value = '';
@@ -1215,7 +1233,7 @@ async function loadThresholdCard(check) {
     const raw = input.value.trim();
     if (!raw) { toast(t('threshold.fillFirst')); return; }
     try {
-      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: Number(raw) }) });
+      const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, thresholdUsd: Number(raw), lang }) });
       if (!r.ok) { toast(r.error || t('threshold.saveFailed')); return; }
       entry = { thresholdUsd: r.thresholdUsd, lastPriceUsd: r.lastPriceUsd };
       toast(t('threshold.saved'));
@@ -1272,7 +1290,7 @@ function renderMemo() {
   view.querySelectorAll('[data-ev]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.ev); evOpen = evOpen === i ? -1 : i; view.querySelectorAll('[data-ev]').forEach((x) => x.classList.toggle('open', Number(x.dataset.ev) === evOpen)); }; });
   $('#btnWatch').onclick = async () => {
     try {
-      const r = await api('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address }) });
+      const r = await api('/api/watch', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: check.token.address, lang }) });
       toast(r.already ? t('memo.alreadyWatched') : t('memo.addedWatch'));
       location.hash = '#/pantau';
     } catch (e) { toast(t('common.failed', { msg: e.message })); }
@@ -1397,7 +1415,8 @@ function translatePlainValue(v, e) {
   if (m) return m[1] + ' of the last ' + m[2] + ' trades succeeded';
   m = s.match(/^(\d+) hari$/);
   if (m) return m[1] + ' days';
-  return s;
+  // Angka format Indonesia dalam nilai contoh: lihat reformatIdNumber.
+  return reformatIdNumber(s);
 }
 function plainValueId(e) {
   const v = e.value;
@@ -1505,9 +1524,9 @@ function renderEvidence() {
       if (q.available) {
         const labels = (q.routeLabels || []).join(', ');
         const dec = check.token && typeof check.token.decimals === 'number' ? check.token.decimals : null;
-        const amt = dec !== null ? (100000000 / Math.pow(10, dec)).toLocaleString('id-ID') + ' ' + esc(check.token.symbol || 'token') : esc(t('evidence.sellTestBaseUnits'));
+        const amt = dec !== null ? (100000000 / Math.pow(10, dec)).toLocaleString(numLocale()) + ' ' + esc(check.token.symbol || 'token') : esc(t('evidence.sellTestBaseUnits'));
         const solNum = Number(q.outAmount) / 1e9;
-        const out = Number.isFinite(solNum) ? solNum.toLocaleString('id-ID', { maximumFractionDigits: 6 }) + ' SOL' : esc(q.outAmount) + ' lamport';
+        const out = Number.isFinite(solNum) ? solNum.toLocaleString(numLocale(), { maximumFractionDigits: 6 }) + ' SOL' : esc(q.outAmount) + ' lamport';
         el.innerHTML = '<h3>' + esc(t('evidence.sellTest')) + '</h3><p class="small" style="margin-top:6px">' + t('evidence.sellTestQuote', { amt: amt, out: out, pct: esc(q.priceImpactPct), labels: labels ? t('evidence.sellTestVia', { labels: esc(labels) }) : '' }) + '</p>';
       } else {
         let extra = '';
@@ -1518,7 +1537,7 @@ function renderEvidence() {
         if (!check.recorded && priceUsd !== null && decimals !== null) {
           const amount = 100000000 / Math.pow(10, decimals);
           const value = amount * priceUsd;
-          extra = '<p class="small" style="margin-top:6px">' + t('evidence.sellTestEstimate', { price: fmtPrice(priceUsd), amount: amount.toLocaleString('id-ID'), symbol: esc(check.token.symbol || 'token'), value: fmtPrice(value) }) + '</p>';
+          extra = '<p class="small" style="margin-top:6px">' + t('evidence.sellTestEstimate', { price: fmtPrice(priceUsd), amount: amount.toLocaleString(numLocale()), symbol: esc(check.token.symbol || 'token'), value: fmtPrice(value) }) + '</p>';
         }
         el.innerHTML = '<h3>' + esc(t('evidence.sellTest')) + '</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason ? translateQuoteReason(q.reason) : t('evidence.sellTestNoReason')) + '</p>' + extra;
       }
@@ -1754,7 +1773,7 @@ async function renderWatch() {
         const raw = (input.value || '').trim();
         if (!raw) { toast(t('watch.fillThreshold')); return; }
         try {
-          const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: Number(raw) }) });
+          const r = await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: Number(raw), lang }) });
           if (!r.ok) { toast(r.error || t('watch.saveFailed')); return; }
           toast(t('watch.thresholdSaved'));
           renderWatch();
@@ -1764,7 +1783,7 @@ async function renderWatch() {
       if (clear) {
         clear.onclick = async () => {
           try {
-            await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: null }) });
+            await api('/api/watch/threshold', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address: addr, thresholdUsd: null, lang }) });
             toast(t('watch.thresholdDeleted'));
             renderWatch();
           } catch (err) { toast(t('common.failed', { msg: err.message })); }

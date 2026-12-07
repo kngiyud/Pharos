@@ -3,6 +3,10 @@
 // Input: sinyal terukur. Output: verdict + skor + rincian + kesimpulan template.
 // Tidak ada panggilan LLM, tidak ada tebakan: sinyal yang gagal = baris gagal,
 // bukan angka yang dikarang.
+// Prosa (alasan, kesimpulan, framing, penjelasan, peringatan) lewat tabel
+// server-i18n.mjs; semua builder menerima `lang` ('id' default — output ID
+// byte-identik dengan sebelum refactor).
+import { tr, fmtPctL, fmtShareL, fmtRpL, fmtPrice, verdictLabelL } from './server-i18n.mjs';
 
 export const VERDICT_LABELS = {
   LOW: 'RISIKO RENDAH',
@@ -32,10 +36,10 @@ export const BANDS = { lowMax: 19, watchMax: 54 }; // 0-19 RENDAH, 20-54 WASPADA
 
 const fmtUSD = (n) =>
   '$' + Number(n).toLocaleString('en-US', { maximumFractionDigits: 0 });
-const fmtPct = (n) => (n > 0 ? '+' : '') + Number(n).toFixed(1).replace('.', ',') + '%';
+const fmtPct = (n, lang = 'id') => fmtPctL(n, lang);
 // Pangsa statis (bukan perubahan): tanpa tanda '+'.
-const fmtShare = (n) => Number(n).toFixed(1).replace('.', ',') + '%';
-const fmtRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
+const fmtShare = (n, lang = 'id') => fmtShareL(n, lang);
+const fmtRp = (n, lang = 'id') => fmtRpL(n, lang);
 
 /**
  * signals: {
@@ -48,7 +52,7 @@ const fmtRp = (n) => 'Rp' + Math.round(n).toLocaleString('id-ID');
  *   failed: string[]  // nama cek yang gagal, mis. ['liquidity','holders','authority','price']
  * }
  */
-export function computeVerdict(s) {
+export function computeVerdict(s, lang = 'id') {
   if (!s || typeof s !== 'object') s = {};
   const breakdown = [];
   let score = 0;
@@ -59,28 +63,28 @@ export function computeVerdict(s) {
     }
   };
 
-  if (s.mintAuthority === 'active') add(WEIGHTS.mintAuthorityActive, 'Otoritas mint masih aktif — suplai bisa ditambah kapan saja');
-  else if (s.mintAuthority === 'unknown') add(WEIGHTS.mintAuthorityUnknown, 'Otoritas mint tidak dapat dipastikan');
+  if (s.mintAuthority === 'active') add(WEIGHTS.mintAuthorityActive, tr('reasonMintActive', lang));
+  else if (s.mintAuthority === 'unknown') add(WEIGHTS.mintAuthorityUnknown, tr('reasonMintUnknown', lang));
 
-  if (s.freezeAuthority === 'active') add(WEIGHTS.freezeAuthorityActive, 'Otoritas freeze masih aktif — transfer bisa dibekukan');
-  else if (s.freezeAuthority === 'unknown') add(WEIGHTS.freezeAuthorityUnknown, 'Otoritas freeze tidak dapat dipastikan');
+  if (s.freezeAuthority === 'active') add(WEIGHTS.freezeAuthorityActive, tr('reasonFreezeActive', lang));
+  else if (s.freezeAuthority === 'unknown') add(WEIGHTS.freezeAuthorityUnknown, tr('reasonFreezeUnknown', lang));
 
   if (typeof s.liquidityUsd === 'number') {
-    if (s.liquidityUsd < 25000) add(WEIGHTS.liquidityLt25k, `Likuiditas sangat kecil (${fmtUSD(s.liquidityUsd)})`);
-    else if (s.liquidityUsd < 100000) add(WEIGHTS.liquidityLt100k, `Likuiditas kecil (${fmtUSD(s.liquidityUsd)})`);
-    else if (s.liquidityUsd < 500000) add(WEIGHTS.liquidityLt500k, `Likuiditas sedang (${fmtUSD(s.liquidityUsd)})`);
+    if (s.liquidityUsd < 25000) add(WEIGHTS.liquidityLt25k, tr('reasonLiqTiny', lang, { usd: fmtUSD(s.liquidityUsd) }));
+    else if (s.liquidityUsd < 100000) add(WEIGHTS.liquidityLt100k, tr('reasonLiqSmall', lang, { usd: fmtUSD(s.liquidityUsd) }));
+    else if (s.liquidityUsd < 500000) add(WEIGHTS.liquidityLt500k, tr('reasonLiqMid', lang, { usd: fmtUSD(s.liquidityUsd) }));
   }
   if (typeof s.top10Pct === 'number') {
-    if (s.top10Pct > 50) add(WEIGHTS.top10Gt50, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
-    else if (s.top10Pct > 35) add(WEIGHTS.top10Gt35, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
-    else if (s.top10Pct > 25) add(WEIGHTS.top10Gt25, `10 holder terbesar memegang ${fmtShare(s.top10Pct)}`);
+    if (s.top10Pct > 50) add(WEIGHTS.top10Gt50, tr('reasonTop10', lang, { share: fmtShare(s.top10Pct, lang) }));
+    else if (s.top10Pct > 35) add(WEIGHTS.top10Gt35, tr('reasonTop10', lang, { share: fmtShare(s.top10Pct, lang) }));
+    else if (s.top10Pct > 25) add(WEIGHTS.top10Gt25, tr('reasonTop10', lang, { share: fmtShare(s.top10Pct, lang) }));
   }
   if (typeof s.poolAgeDays === 'number') {
-    if (s.poolAgeDays < 1) add(WEIGHTS.poolAgeLt1d, 'Pool berumur kurang dari 1 hari');
-    else if (s.poolAgeDays < 7) add(WEIGHTS.poolAgeLt7d, `Pool berumur ${s.poolAgeDays} hari`);
+    if (s.poolAgeDays < 1) add(WEIGHTS.poolAgeLt1d, tr('reasonAgeLt1', lang));
+    else if (s.poolAgeDays < 7) add(WEIGHTS.poolAgeLt7d, tr('reasonAge', lang, { days: s.poolAgeDays }));
   }
   if (typeof s.priceChange24h === 'number' && s.priceChange24h < -50) {
-    add(WEIGHTS.priceDropGt50, `Harga jatuh ${fmtPct(s.priceChange24h)} dalam 24 jam`);
+    add(WEIGHTS.priceDropGt50, tr('reasonPriceDrop', lang, { pct: fmtPct(s.priceChange24h, lang) }));
   }
 
   const failed = Array.isArray(s.failed) ? s.failed : [];
@@ -128,20 +132,20 @@ export function computeVerdict(s) {
   return { verdict, score, breakdown, capped, floored, coreFailed, allCoreFailed };
 }
 
-export function buildConclusion({ name, verdict, score, breakdown, signals }) {
+export function buildConclusion({ name, verdict, score, breakdown, signals }, lang = 'id') {
   const reasons = breakdown.map((b) => b.reason);
   const first = reasons[0] || '';
   const second = reasons[1] || '';
   const reasonText = [first, second].filter(Boolean).join('. ');
   let text;
   if (verdict === 'UNKNOWN') {
-    text = `Agen tidak bisa memberi verdict untuk ${name}: semua cek inti gagal dan tidak ada data yang cukup. Jangan anggap ini aman — ini berarti tidak diketahui, bukan berarti bersih.`;
+    text = tr('conclUnknown', lang, { name });
   } else if (verdict === 'HIGH') {
-    text = `${name} berisiko tinggi.${reasonText ? ' ' + reasonText + '.' : ''} Jangan masuk besar, dan jangan masuk sama sekali bila tidak siap kehilangan semuanya.`;
+    text = tr('conclHighPrefix', lang, { name }) + (reasonText ? ' ' + reasonText + '.' : '') + ' ' + tr('conclHighSuffix', lang);
   } else if (verdict === 'WATCH') {
-    text = `${name} perlu diwaspadai.${reasonText ? ' ' + reasonText + '.' : ''} Tetap hati-hati, periksa lagi sebelum memutuskan.`;
+    text = tr('conclWatchPrefix', lang, { name }) + (reasonText ? ' ' + reasonText + '.' : '') + ' ' + tr('conclWatchSuffix', lang);
   } else {
-    text = `Struktur ${name} tampak sehat dari data yang diperiksa. ${reasonText ? reasonText + '. ' : ''}Tetap pantau perubahannya sebelum memutuskan.`;
+    text = tr('conclLowPrefix', lang, { name }) + (reasonText ? reasonText + '. ' : '') + tr('conclLowSuffix', lang);
   }
   // Kejujuran saat sebagian cek inti gagal: verdict hanya dari data yang
   // berhasil diperiksa. Tanpa kalimat ini, verdict LOW dari data yang
@@ -149,54 +153,64 @@ export function buildConclusion({ name, verdict, score, breakdown, signals }) {
   const failed = (signals && signals.failed) || [];
   const coreFailed = ['liquidity', 'holders', 'authority', 'price'].filter((k) => failed.includes(k));
   if (verdict !== 'UNKNOWN' && coreFailed.length > 0) {
-    text += ` Sebagian pemeriksaan gagal (${coreFailed.join(', ')}), jadi verdict ini hanya dari data yang berhasil diperiksa — bukan penilaian penuh.`;
+    text += tr('conclFailedSuffix', lang, { failed: coreFailed.join(', ') });
   }
   return text;
 }
 
-export function buildMoneyFraming(priceChange24h) {
+export function buildMoneyFraming(priceChange24h, lang = 'id') {
   if (typeof priceChange24h !== 'number') return null;
   const value = 100000 * (1 + priceChange24h / 100);
   if (priceChange24h === 0) {
-    return `Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar ${fmtRp(value)} — tidak berubah dalam 24 jam.`;
+    return tr('moneyZero', lang, { value: fmtRp(value, lang) });
   }
-  const move = priceChange24h < 0 ? 'turun' : 'naik';
-  const pct = Math.abs(priceChange24h).toFixed(1).replace('.', ',') + '%';
-  return `Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar ${fmtRp(value)} — ${move} ${pct} dalam 24 jam.`;
+  const move = priceChange24h < 0 ? tr('moveDown', lang) : tr('moveUp', lang);
+  const pct = Math.abs(priceChange24h).toFixed(1);
+  return tr('moneyMove', lang, { value: fmtRp(value, lang), move, pct: lang === 'en' ? pct + '%' : pct.replace('.', ',') + '%' });
 }
 
 // Penjelasan sederhana + analogi, dari template berbasis sinyal (bukan LLM).
-export function buildSimpleExplanation({ name, verdict, signals }) {
+export function buildSimpleExplanation({ name, verdict, signals }, lang = 'id') {
   const lines = [];
   lines.push({
-    title: 'Versi sederhana',
+    title: tr('exSimpleTitle', lang),
     body:
       verdict === 'UNKNOWN'
-        ? `Agen tidak menemukan cukup data untuk menilai ${name}. Anggap saja seperti toko yang lampunya mati: kita tidak tahu apa yang ada di dalam, jadi jangan masuk dulu.`
-        : `Bayangkan ${name} seperti sebuah toko. Likuiditas itu kas di laci toko — ${typeof signals.liquidityUsd === 'number' ? `di sini kasnya ${fmtUSD(signals.liquidityUsd)}` : 'kasnya tidak bisa dilihat'}. Otoritas mint itu kunci mesin fotokopi uang toko: ${signals.mintAuthority === 'active' ? 'kuncinya masih dipegang pemilik, jadi ia bisa mencetak token baru kapan saja' : signals.mintAuthority === 'revoked' ? 'kuncinya sudah dibuang, jadi suplai tidak bisa ditambah' : 'tidak bisa dipastikan kuncinya di mana'}.`,
+        ? tr('exSimpleUnknown', lang, { name })
+        : tr('exSimpleBody', lang, {
+          name,
+          cash: typeof signals.liquidityUsd === 'number' ? tr('exCash', lang, { usd: fmtUSD(signals.liquidityUsd) }) : tr('exCashUnknown', lang),
+          mint: signals.mintAuthority === 'active' ? tr('exMintActive', lang) : signals.mintAuthority === 'revoked' ? tr('exMintRevoked', lang) : tr('exMintUnknown', lang),
+        }),
   });
   if (typeof signals.top10Pct === 'number') {
     lines.push({
-      title: 'Analogi holder',
-      body: `10 pembeli terbesar memegang ${fmtShare(signals.top10Pct)} dari semua token. ${signals.top10Pct > 35 ? 'Itu seperti sepuluh orang menguasai hampir separuh isi toko — kalau mereka keluar bersamaan, toko bisa kosong.' : 'Itu masih dalam batas yang wajar untuk token sejenis.'}`,
+      title: tr('exHolderTitle', lang),
+      body: tr('exHolderBody', lang, {
+        share: fmtShare(signals.top10Pct, lang),
+        tail: signals.top10Pct > 35 ? tr('exHolderHigh', lang) : tr('exHolderOk', lang),
+      }),
     });
   }
   if (typeof signals.priceChange24h === 'number') {
     lines.push({
-      title: 'Analogi harga',
-      body: `Harga ${fmtPct(signals.priceChange24h)} dalam 24 jam. ${signals.priceChange24h < -50 ? 'Itu seperti toko yang mendadak sepi separuhnya dalam sehari — ada sesuatu yang berubah.' : 'Pergerakan sehari itu masih dalam kisaran yang bisa dijelaskan pasar.'}`,
+      title: tr('exPriceTitle', lang),
+      body: tr('exPriceBody', lang, {
+        pct: fmtPct(signals.priceChange24h, lang),
+        tail: signals.priceChange24h < -50 ? tr('exPriceCrash', lang) : tr('exPriceOk', lang),
+      }),
     });
   }
   lines.push({
-    title: 'Jadi, apa artinya?',
+    title: tr('exMeaningTitle', lang),
     body:
       verdict === 'HIGH'
-        ? 'Risikonya nyata dan terukur dari data di atas. Bukan berarti pasti rugi, tapi peluang kejutan buruknya besar.'
+        ? tr('exMeaningHigh', lang)
         : verdict === 'WATCH'
-          ? 'Ada hal yang perlu diwaspadai, tapi tidak semua lampu merah menyala. Periksa bukti sebelum memutuskan.'
+          ? tr('exMeaningWatch', lang)
           : verdict === 'UNKNOWN'
-            ? 'Tidak diketahui bukan berarti aman. Tunggu data yang lebih lengkap, atau cari token lain yang datanya jelas.'
-            : 'Dari data yang diperiksa, tidak ada lampu merah besar. Tetap pantau, karena data bisa berubah.',
+            ? tr('exMeaningUnknown', lang)
+            : tr('exMeaningLow', lang),
   });
   return lines;
 }
@@ -265,32 +279,71 @@ export function detectThresholdCross(prevPriceUsd, priceUsd, thresholdUsd) {
   return { crossed: true, direction: priceUsd > prevPriceUsd ? 'naik' : 'turun' };
 }
 // Pemicu peringatan pantauan: bandingkan pemeriksaan lama vs baru.
-// Mengembalikan daftar alert {type, title, detail, before, after} — tanpa duplikat
-// (pemanggil menyimpan kunci alert yang sudah dikirim).
+// Mengembalikan daftar DESKRIPTOR {type, vals} bernilai mentah
+// (angka/kode), tanpa prosa — prosa dibuat saat disajikan (renderAlertText)
+// agar peringatan tersimpan mengikuti bahasa UI yang aktif, bukan bahasa
+// saat ia dibuat. Tanpa duplikat (pemanggil menyimpan kunci alert yang
+// sudah dikirim).
 export function detectAlerts(prev, next) {
   const alerts = [];
   const p = prev.signals;
   const n = next.signals;
-  const push = (type, title, detail, before, after) =>
-    alerts.push({ type, title, detail, before, after });
   if (next.score > prev.score && next.verdict !== prev.verdict) {
-    push('verdict', 'Verdict memburuk', `Verdict ${prev.token.name} berubah dari ${VERDICT_LABELS[prev.verdict]} menjadi ${VERDICT_LABELS[next.verdict]}.`, VERDICT_LABELS[prev.verdict], VERDICT_LABELS[next.verdict]);
+    alerts.push({ type: 'verdict', vals: { from: prev.verdict, to: next.verdict } });
   }
   if (typeof p.liquidityUsd === 'number' && typeof n.liquidityUsd === 'number' && n.liquidityUsd <= p.liquidityUsd * 0.5) {
-    push('liquidity', 'Likuiditas turun lebih dari separuh', `Likuiditas ${next.token.name} menyusut dari ${fmtUSD(p.liquidityUsd)} menjadi ${fmtUSD(n.liquidityUsd)}.`, fmtUSD(p.liquidityUsd), fmtUSD(n.liquidityUsd));
+    alerts.push({ type: 'liquidity', vals: { from: p.liquidityUsd, to: n.liquidityUsd } });
   }
   if (typeof p.top10Pct === 'number' && typeof n.top10Pct === 'number' && p.top10Pct - n.top10Pct >= 10) {
-    push('holders', 'Holder besar melepas token', `Kepemilikan 10 holder terbesar turun dari ${fmtShare(p.top10Pct)} menjadi ${fmtShare(n.top10Pct)} — sebagian besar melepas tokennya.`, fmtShare(p.top10Pct), fmtShare(n.top10Pct));
+    alerts.push({ type: 'holders', vals: { from: p.top10Pct, to: n.top10Pct } });
   }
   if (typeof p.creatorPct === 'number' && typeof n.creatorPct === 'number' && p.creatorPct - n.creatorPct >= 10) {
-    push('creator', 'Creator menjual sebagian besar bagiannya', `Bagian creator turun dari ${fmtShare(p.creatorPct)} menjadi ${fmtShare(n.creatorPct)}.`, fmtShare(p.creatorPct), fmtShare(n.creatorPct));
+    alerts.push({ type: 'creator', vals: { from: p.creatorPct, to: n.creatorPct } });
   }
   // Otoritas berubah hanya memperingatkan bila arahnya memburuk; pencabutan
   // otoritas (aktif→dicabut) adalah perbaikan, bukan peringatan.
   const mintWorse = p.mintAuthority !== n.mintAuthority && authorityDirection(p.mintAuthority, n.mintAuthority) === 'buruk';
   const freezeWorse = p.freezeAuthority !== n.freezeAuthority && authorityDirection(p.freezeAuthority, n.freezeAuthority) === 'buruk';
   if (mintWorse || freezeWorse) {
-    push('authority', 'Otoritas berubah', `Otoritas mint/freeze ${next.token.name} berubah: mint ${p.mintAuthority} → ${n.mintAuthority}, freeze ${p.freezeAuthority} → ${n.freezeAuthority}.`, `${p.mintAuthority}/${p.freezeAuthority}`, `${n.mintAuthority}/${n.freezeAuthority}`);
+    alerts.push({ type: 'authority', vals: { pm: p.mintAuthority, nm: n.mintAuthority, pf: p.freezeAuthority, nf: n.freezeAuthority } });
   }
   return alerts;
+}
+
+// Prosa peringatan dari deskriptor, dalam bahasa yang diminta. Nilai mentah
+// diformat di sini (fmtUSD selalu gaya en-US seperti sebelumnya; pangsa
+// mengikuti bahasa). Dipakai saat penyajian — peringatan tersimpan tidak
+// membawa prosa, jadi ganti bahasa UI mengubah tampilannya.
+export function renderAlertText(type, vals, tokenName, lang = 'id') {
+  switch (type) {
+    case 'verdict': {
+      const from = verdictLabelL(vals.from, lang);
+      const to = verdictLabelL(vals.to, lang);
+      return { title: tr('alertVerdictTitle', lang), detail: tr('alertVerdictDetail', lang, { name: tokenName, from, to }), before: from, after: to };
+    }
+    case 'liquidity': {
+      const from = fmtUSD(vals.from);
+      const to = fmtUSD(vals.to);
+      return { title: tr('alertLiqTitle', lang), detail: tr('alertLiqDetail', lang, { name: tokenName, from, to }), before: from, after: to };
+    }
+    case 'holders': {
+      const from = fmtShare(vals.from, lang);
+      const to = fmtShare(vals.to, lang);
+      return { title: tr('alertHoldersTitle', lang), detail: tr('alertHoldersDetail', lang, { name: tokenName, from, to }), before: from, after: to };
+    }
+    case 'creator': {
+      const from = fmtShare(vals.from, lang);
+      const to = fmtShare(vals.to, lang);
+      return { title: tr('alertCreatorTitle', lang), detail: tr('alertCreatorDetail', lang, { from, to }), before: from, after: to };
+    }
+    case 'authority':
+      return { title: tr('alertAuthorityTitle', lang), detail: tr('alertAuthorityDetail', lang, { name: tokenName, pm: vals.pm, nm: vals.nm, pf: vals.pf, nf: vals.nf }), before: `${vals.pm}/${vals.pf}`, after: `${vals.nm}/${vals.nf}` };
+    case 'threshold': {
+      const from = fmtPrice(vals.prevPriceUsd);
+      const to = fmtPrice(vals.newPrice);
+      return { title: tr('alertThresholdTitle', lang), detail: tr('alertThresholdDetail', lang, { name: tokenName, dir: vals.newPrice > vals.prevPriceUsd ? tr('thresholdDirUp', lang) : tr('thresholdDirDown', lang), thr: fmtPrice(vals.threshold), from, to }), before: from, after: to };
+    }
+    default:
+      return { title: '', detail: '', before: '', after: '' };
+  }
 }
