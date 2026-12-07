@@ -550,11 +550,11 @@ const I18N_EN = {
   'settings.saveFailed': 'Failed to save settings: {msg}',
 };
 const I18N = { id: I18N_ID, en: I18N_EN };
-let lang = 'id';
+let lang = 'en';
 try {
   const saved = localStorage.getItem('longtail-lang');
   if (saved === 'id' || saved === 'en') lang = saved;
-} catch { /* localStorage tidak tersedia: tetap id */ }
+} catch { /* localStorage tidak tersedia: tetap en */ }
 function t(key, vars) {
   let s = (I18N[lang] && I18N[lang][key] !== undefined) ? I18N[lang][key] : (I18N.id[key] !== undefined ? I18N.id[key] : key);
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split('{' + k + '}').join(String(v));
