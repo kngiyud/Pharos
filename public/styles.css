@@ -197,7 +197,7 @@ body.drawer-open #drawer{transform:none}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:76px;background:#12291B;border:1px solid rgba(74,222,128,.5);color:var(--text);padding:10px 16px;border-radius:999px;font-size:13.5px;z-index:30;max-width:92%;text-align:center}
 .diff-buruk{color:var(--danger)}
 .diff-baik{color:var(--safe)}
-footer.foot{font-size:10px;color:#6B7280;text-align:center;line-height:1.6;margin-top:20px}
+footer.foot{font-size:9px;color:#6B7280;text-align:center;line-height:1.6;margin-top:20px}
 .kv{display:flex;justify-content:space-between;gap:10px;font-size:13.5px;padding:7px 0;border-bottom:1px solid var(--border2)}
 .kv:last-child{border-bottom:none}
 /* Leni — maskot. Animasi hanya transform; nonaktif bila prefers-reduced-motion. */
