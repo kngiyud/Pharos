@@ -268,6 +268,8 @@ const I18N_ID = {
   'alerts.toWatch': 'Ke pantauan',
   'alerts.count': '{n} peringatan.',
   'alerts.loadFailed': 'Gagal memuat peringatan: {msg}',
+  'alerts.filterAll': 'Semua',
+  'alerts.emptyFilter': 'Tidak ada peringatan untuk token ini.',
   'settings.title': 'Pengaturan',
   'settings.lead': 'Pengaturan aplikasi ini. Tidak ada dompet, tidak ada kunci — kunci CoinGecko hanya dibaca server, tidak pernah ditampilkan di sini.',
   'settings.modeTitle': 'Mode data',
@@ -535,6 +537,8 @@ const I18N_EN = {
   'alerts.toWatch': 'To watchlist',
   'alerts.count': '{n} alerts.',
   'alerts.loadFailed': 'Failed to load alerts: {msg}',
+  'alerts.filterAll': 'All',
+  'alerts.emptyFilter': 'No alerts for this token.',
   'settings.title': 'Settings',
   'settings.lead': 'This app’s settings. No wallet, no keys — the CoinGecko key is only read by the server, never shown here.',
   'settings.modeTitle': 'Data mode',
@@ -767,7 +771,9 @@ function chartCap(check) {
   // sebagai tidak tersedia, bukan Infinity/NaN.
   const chg = (typeof first === 'number' && Number.isFinite(first) && first !== 0 && Number.isFinite(last)) ? (last / first - 1) * 100 : null;
   const chgText = (chg === null || !Number.isFinite(chg)) ? t('chart.changeUnavailable') : per + ': ' + (chg > 0 ? '+' : '') + chg.toFixed(1).replace('.', lang === 'en' ? '.' : ',') + '%';
-  return '<b>' + esc(data[i][0]) + ' WIB · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + chgText;
+  // Label jam (11:00) memakai WIB; label tanggal (7 Des) tidak (D6).
+  const when = chartTf === 'hour' ? data[i][0] + ' WIB' : data[i][0];
+  return '<b>' + esc(when) + ' · ' + esc(fmtPrice(data[i][1])) + '</b> &nbsp;·&nbsp; ' + chgText;
 }
 
 function chartHTML(check) {
@@ -990,7 +996,7 @@ function chatEntryHTML(e) {
     const scopeQ = /\?|\b(berita|apa|bagaimana|gimana|kenapa|kapan|siapa|apakah|tolong|jelaskan|news|what|how|why|when|who|is|are|can|could|should|tell|explain)\b/i.test(e.q);
     const dis = e.answered ? ' disabled' : '';
     const body = e.cands.length
-      ? esc(t('chat.foundCandidates', { q: e.q }))
+      ? esc(t('chat.foundCandidates', { q: e.q })) + ' ' + modeTag(e.recorded)
         + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"' + dis + '><span class="dot">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
           + (c.note ? ' <span class="best">' + esc(c.note === 'Paling meyakinkan' ? t('candidates.bestNote') : c.note) + '</span>' : '')
           + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? esc(t('chat.verified')) + ' · ' : '')
@@ -1005,7 +1011,7 @@ function chatEntryHTML(e) {
   if (e.kind === 'confirm') {
     const c = e.cand;
     const dis = e.answered ? ' disabled' : '';
-    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.confirmTitle'))
+    return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.confirmTitle')) + ' ' + modeTag(e.recorded)
       + '<div class="card"><div class="memo-hero"><span class="memo-logo">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3></div>'
       + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
       + '<div style="margin-top:10px"><a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
@@ -1056,7 +1062,7 @@ async function chatAsk(q, display) {
   try {
     const data = await api('/api/candidates?q=' + encodeURIComponent(q));
     const cands = data.candidates || [];
-    state.chatLog[state.chatLog.length - 1] = { kind: 'options', q, cands };
+    state.chatLog[state.chatLog.length - 1] = { kind: 'options', q, cands, recorded: data.recorded };
     renderChatMsgs(); chatScroll();
   } catch (err) {
     state.chatLog[state.chatLog.length - 1] = { kind: 'searchError', message: err.message };
@@ -1116,7 +1122,7 @@ function onChatClick(e) {
     // Satu klik = satu konfirmasi; ketukan cepat berikutnya diabaikan dan
     // tombolnya tampil nonaktif setelah render ulang.
     entry.answered = true;
-    chatPush({ kind: 'confirm', cand, answered: false });
+    chatPush({ kind: 'confirm', cand, answered: false, recorded: entry.recorded });
     return;
   }
   if (el.dataset.yes !== undefined || el.dataset.no !== undefined) {
@@ -1569,9 +1575,9 @@ async function renderCompare() {
   view.innerHTML = '<h1>' + esc(t('compare.title')) + '</h1><p class="lead">' + esc(t('compare.lead', { name: check.token.name })) + '</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> ' + esc(t('compare.searching')) + '</p>';
   try {
     const data = await api('/api/compare?address=' + encodeURIComponent(addr));
-    const items = [ { address: addr, name: check.token.name, symbol: check.token.symbol, liquidityUsd: check.signals.liquidityUsd, top10Pct: check.signals.top10Pct, mintAuthority: check.signals.mintAuthority, priceChange24h: check.signals.priceChange24h, verdict: check.verdict, score: check.score, recorded: check.recorded, self: true }, ...(data.items || []) ];
+    const items = [ { address: addr, name: check.token.name, symbol: check.token.symbol, imageUrl: check.token.imageUrl || null, liquidityUsd: check.signals.liquidityUsd, top10Pct: check.signals.top10Pct, mintAuthority: check.signals.mintAuthority, priceChange24h: check.signals.priceChange24h, verdict: check.verdict, score: check.score, recorded: check.recorded, self: true }, ...(data.items || []) ];
     view.innerHTML = '<h1>' + esc(t('compare.title')) + '</h1><p class="lead">' + esc(t('compare.leadLoaded')) + (data.note ? ' ' + esc(data.note) : '') + '</p>'
-      + items.map((it) => '<div class="card" ' + (it.self ? 'style="border-color:rgba(74,222,128,.5)"' : '') + '><h3>' + esc(it.name) + ' (' + esc(it.symbol) + ')' + (it.self ? ' <span class="tag-live">' + esc(t('compare.thisToken')) + '</span>' : '') + ' ' + verdictBadge(it.verdict) + modeTag(it.recorded) + '</h3>'
+      + items.map((it) => '<div class="card" ' + (it.self ? 'style="border-color:rgba(74,222,128,.5)"' : '') + '><h3><span class="dot">' + esc((it.symbol || '?')[0]) + logoImgHTML(it.imageUrl, it.name) + '</span>' + esc(it.name) + ' (' + esc(it.symbol) + ')' + (it.self ? ' <span class="tag-live">' + esc(t('compare.thisToken')) + '</span>' : '') + ' ' + verdictBadge(it.verdict) + modeTag(it.recorded) + '</h3>'
         + '<div class="addr">' + esc(it.address) + '</div>'
         + '<div class="rows">'
         + '<div class="row"><span class="rl">' + esc(t('compare.liquidityUsd')) + '</span><span class="rv">' + fmtUSD(it.liquidityUsd) + '</span></div>'
@@ -1739,7 +1745,7 @@ async function renderWatch() {
         } else if (thr !== null) {
           tStatus = t('watch.thresholdNoPrice', { t: fmtPrice(thr) });
         }
-        return '<div class="card"><h3>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
+        return '<div class="card"><h3><span class="dot">' + esc((w.symbol || '?')[0]) + logoImgHTML(w.imageUrl, w.name) + '</span>' + esc(w.name) + ' (' + esc(w.symbol) + ') ' + verdictBadge(w.verdict) + modeTag(w.recorded) + '</h3>'
         + '<div class="addr">' + esc(w.address) + '</div>'
         + '<p class="small muted" style="margin-top:6px">' + esc(t('watch.lastChecked', { label: w.lastCheckedAtLabel, score: w.score, usd: fmtUSD(w.signals.liquidityUsd), pct: fmtShare(w.signals.top10Pct) })) + '</p>'
         + '<p class="small muted">' + esc(tStatus) + '</p>'
@@ -1795,6 +1801,8 @@ async function renderWatch() {
   }
 }
 
+let alertFilter = 'all'; // 'all' atau alamat token — filter per-token layar Peringatan.
+
 async function renderAlerts() {
   view.innerHTML = '<h1>' + esc(t('alerts.title')) + '</h1><p class="lead">' + esc(t('alerts.lead')) + '</p><p class="small muted" style="margin-top:10px"><span class="spin"></span> ' + esc(t('common.loading')) + '</p>';
   try {
@@ -1805,12 +1813,26 @@ async function renderAlerts() {
       view.innerHTML = '<h1>' + esc(t('alerts.title')) + '</h1><div class="empty">' + t('alerts.empty') + '</div><a class="grad-btn" href="#/pantau">' + esc(t('alerts.toWatch')) + '</a>';
       return;
     }
-    view.innerHTML = '<h1>' + esc(t('alerts.title')) + '</h1><p class="lead">' + esc(t('alerts.count', { n: state.alerts.length })) + '</p>'
-      + state.alerts.map((a) => '<button class="alert' + (a.read ? '' : ' unread') + '" data-id="' + esc(a.id) + '"><b>' + esc(a.title) + '</b> — ' + esc(a.name)
+    // Chip filter per token (alamat unik, urutan kemunculan). Pilihan bertahan
+    // selama sesi; ganti chip memuat ulang daftar dari server (murah, lokal).
+    const tokens = [];
+    for (const a of state.alerts) {
+      if (!tokens.some((x) => x.address === a.address)) tokens.push({ address: a.address, name: a.name });
+    }
+    const chips = '<div class="tfrow" style="margin-top:10px"><button class="tf' + (alertFilter === 'all' ? ' on' : '') + '" data-afilter="all">' + esc(t('alerts.filterAll')) + '</button>'
+      + tokens.map((x) => '<button class="tf' + (alertFilter === x.address ? ' on' : '') + '" data-afilter="' + esc(x.address) + '">' + esc(x.name) + '</button>').join('') + '</div>';
+    const shown = alertFilter === 'all' ? state.alerts : state.alerts.filter((a) => a.address === alertFilter);
+    const list = shown.length
+      ? shown.map((a) => '<button class="alert' + (a.read ? '' : ' unread') + '" data-id="' + esc(a.id) + '"><b>' + esc(a.title) + '</b> — ' + esc(a.name)
         + modeTag(a.recorded) + '<div class="small" style="margin-top:4px">' + esc(a.detail) + '</div>'
         + '<div class="delta">' + esc(verdictText(a.before)) + ' → <b>' + esc(verdictText(a.after)) + '</b></div>'
         + '<div class="when">' + esc(a.atLabel) + ' · ' + esc(a.source) + (a.url ? ' · <a href="' + esc(a.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + esc(t('common.source')) + '</a>' : '') + '</div></button>').join('')
+      : '<div class="empty">' + esc(t('alerts.emptyFilter')) + '</div>';
+    view.innerHTML = '<h1>' + esc(t('alerts.title')) + '</h1><p class="lead">' + esc(t('alerts.count', { n: state.alerts.length })) + '</p>' + chips + list
       + '<a class="ghost-btn" href="#/pantau">' + esc(t('alerts.toWatch')) + '</a>';
+    view.querySelectorAll('[data-afilter]').forEach((b) => {
+      b.onclick = () => { alertFilter = b.dataset.afilter; renderAlerts(); };
+    });
     view.querySelectorAll('.alert').forEach((b) => {
       b.onclick = async () => {
         await api('/api/alerts/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.id }) });

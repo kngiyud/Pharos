@@ -138,6 +138,9 @@ body.drawer-open #drawer{transform:none}
 .cand{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:12px;margin-top:10px;width:100%;text-align:left;color:var(--text)}
 .cand .dot{flex:none;width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;background:linear-gradient(120deg,rgba(74,222,128,.25),rgba(20,184,166,.25));border:1px solid rgba(74,222,128,.4);position:relative;overflow:hidden}
 .cand .dot img{position:absolute;inset:0;width:34px;height:34px;border-radius:50%;object-fit:cover;display:block}
+/* Logo di judul kartu (bandingkan + pantauan): titik yang sama, sebaris teks. */
+.card h3 .dot{display:inline-flex;vertical-align:middle;width:30px;height:30px;margin-right:8px;border-radius:50%;align-items:center;justify-content:center;font-weight:800;background:linear-gradient(120deg,rgba(74,222,128,.25),rgba(20,184,166,.25));border:1px solid rgba(74,222,128,.4);position:relative;overflow:hidden}
+.card h3 .dot img{position:absolute;inset:0;width:30px;height:30px;border-radius:50%;object-fit:cover;display:block}
 .cand .best{font-size:11px;font-weight:700;color:var(--grad1)}
 .cand .meta{font-size:12.5px;color:var(--muted)}
 /* langkah bekerja */

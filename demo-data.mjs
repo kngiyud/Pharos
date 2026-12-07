@@ -208,9 +208,9 @@ export const DEMO_COMPARE = {
     { address: '5aBcD3eF6gHiJkLmNoPqRsTuVwXyZaBcDeFgHiJkLmN', name: 'Meme Beta', symbol: 'BETA', liquidityUsd: 1200000, top10Pct: 22, mintAuthority: 'revoked', priceChange24h: 3.2, verdict: 'LOW', score: 0, recorded: true },
   ],
   [BONK_MINT]: [
-    { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', priceChange24h: 10.8, verdict: 'WATCH', score: 30, recorded: true },
+    { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587', liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', priceChange24h: 10.8, verdict: 'WATCH', score: 30, recorded: true },
     { address: '6gqaSuVPvpEkoYGb7GE1gouixhKDmYxUHdbgcqto4FNM', name: 'WIF', symbol: 'WIF', liquidityUsd: 250794, top10Pct: 85.48, mintAuthority: 'revoked', priceChange24h: -99.99, verdict: 'WATCH', score: 45, recorded: true },
-    { address: '6RLhPtPZGED9sdiwCKzhug6rej2tsL69rcPh4JHKK7cY', name: 'POPCAT', symbol: 'POPCAT', liquidityUsd: 212324065, top10Pct: 100, mintAuthority: 'revoked', priceChange24h: -0.07, verdict: 'WATCH', score: 30, recorded: true },
+    { address: '6RLhPtPZGED9sdiwCKzhug6rej2tsL69rcPh4JHKK7cY', name: 'POPCAT', symbol: 'POPCAT', imageUrl: 'https://assets.geckoterminal.com/247ti9gakbck4j91c4svuj0u0nmr', liquidityUsd: 212324065, top10Pct: 100, mintAuthority: 'revoked', priceChange24h: -0.07, verdict: 'WATCH', score: 30, recorded: true },
   ],
 };
 
@@ -242,7 +242,7 @@ export const DEMO_HISTORY = [
 
 export const DEMO_WATCH = [
   { address: DEMO_MINT, name: 'Token Baru XYZ', symbol: 'XYZ', verdict: 'HIGH', score: 85, lastCheckedAt: DEMO_TIME, lastCheckedAtLabel: DEMO_TIME_LABEL, recorded: true, signals: DEMO_CHECKS[DEMO_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001234 },
-  { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001881 },
+  { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587', verdict: 'WATCH', score: 30, lastCheckedAt: '2026-12-05T21:12:00+07:00', lastCheckedAtLabel: '5 Des 2026, 21:12 WIB', recorded: true, signals: DEMO_CHECKS[BONK_MINT].signals, thresholdUsd: null, lastPriceUsd: 0.00001881 },
 ];
 
 export const DEMO_ALERTS = [

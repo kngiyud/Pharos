@@ -458,6 +458,7 @@ async function recheckWatchlist() {
         watched.verdict = check.verdict;
         watched.score = check.score;
         watched.signals = check.signals;
+        if (check.token.imageUrl) watched.imageUrl = check.token.imageUrl;
         watched.lastPriceUsd = typeof check.price?.usd === 'number' ? check.price.usd : watched.lastPriceUsd ?? null;
         watched.lastCheckedAt = check.fetchedAt;
         watched.lastCheckedAtLabel = check.fetchedAtLabel;
@@ -804,6 +805,7 @@ async function handleRequest(req, res) {
         const v = computeVerdict(sig);
         items.push({
           address: m, name: ia?.name || '?', symbol: ia?.symbol || '?',
+          imageUrl: ia?.image_url || null,
           liquidityUsd: sig.liquidityUsd, top10Pct: sig.top10Pct,
           mintAuthority: sig.mintAuthority, priceChange24h: h24,
           verdict: v.verdict, score: v.score, recorded: false,
@@ -878,6 +880,7 @@ async function handleRequest(req, res) {
       if (!check) return sendJson(res, 200, { ok: false, error: tr('errNotFoundWatch', lang) });
       state.watch.unshift({
         address, name: check.token.name, symbol: check.token.symbol,
+        imageUrl: check.token.imageUrl || null,
         verdict: check.verdict, score: check.score, signals: check.signals,
         lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
         recorded: !!check.recorded,
@@ -914,6 +917,7 @@ async function handleRequest(req, res) {
         if (!check) return sendJson(res, 200, { ok: false, error: tr('errNotFoundWatch', lang) });
         w = {
           address, name: check.token.name, symbol: check.token.symbol,
+          imageUrl: check.token.imageUrl || null,
           verdict: check.verdict, score: check.score, signals: check.signals,
           lastCheckedAt: check.fetchedAt, lastCheckedAtLabel: check.fetchedAtLabel,
           recorded: !!check.recorded, thresholdUsd: null,
