@@ -1053,7 +1053,7 @@ function onChatClick(e) {
   if (!el) return;
   if (el.dataset.chipEx) { chatAsk(el.dataset.chipEx); return; }
   if (el.dataset.opt !== undefined) {
-    const entry = state.chatLog.find((x) => x.kind === 'options');
+    const entry = [...state.chatLog].reverse().find((x) => x.kind === 'options');
     const cand = entry && entry.cands[Number(el.dataset.opt)];
     if (!cand) return;
     chatPush({ kind: 'confirm', cand, answered: false });
