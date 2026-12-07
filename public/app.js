@@ -103,6 +103,8 @@ const I18N_ID = {
   'memo.recheck': 'Periksa ulang',
   'memo.trading': 'Trading ↗',
   'memo.solscan': 'Buka di Solscan ↗',
+  'deskpanel.title': 'Laporan',
+  'deskpanel.empty': 'Pilih token di chat — laporannya tampil di sini.',
   'memo.fullMemo': 'Memo lengkap →',
   'memo.seeEvidence': 'Lihat bukti lengkap',
   'memo.explainSimple': 'Jelaskan lebih sederhana',
@@ -372,6 +374,8 @@ const I18N_EN = {
   'memo.recheck': 'Recheck',
   'memo.trading': 'Trading ↗',
   'memo.solscan': 'Open in Solscan ↗',
+  'deskpanel.title': 'Report',
+  'deskpanel.empty': 'Pick a token in the chat — its report shows here.',
   'memo.fullMemo': 'Full memo →',
   'memo.seeEvidence': 'See full evidence',
   'memo.explainSimple': 'Explain more simply',
@@ -969,7 +973,7 @@ function memoActions(check) {
     + '<button class="pill" id="btnWatch">' + esc(t('memo.watch')) + '</button>'
     + '</div>'
     + '<button class="grad-btn" id="btnRecheck">' + esc(t('memo.recheck')) + '</button>'
-    + '<a class="ghost-btn" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">' + esc(t('memo.trading')) + '</a>'
+    + '<a class="ghost-btn trade-btn" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">' + esc(t('memo.trading')) + '</a>'
     + '<a class="ghost-btn" href="https://solscan.io/token/' + esc(a) + '" target="_blank" rel="noopener">' + esc(t('memo.solscan')) + '</a>';
 }
 
@@ -1036,7 +1040,7 @@ function chatCardHTML(check) {
     + memoMeta(check)
     + '<div class="why">' + esc(check.conclusion) + '</div>'
     + conflictBlock(check)
-    + '<div class="chat-actions"><a class="btn primary" href="#/bukti">' + esc(t('memo.seeEvidence')) + '</a><a class="btn ghost" href="https://dexscreener.com/solana/' + esc(tok.address) + '" target="_blank" rel="noopener">' + esc(t('memo.trading')) + '</a></div>'
+    + '<div class="chat-actions"><a class="btn primary" href="#/bukti">' + esc(t('memo.seeEvidence')) + '</a><a class="btn ghost trade-btn" href="https://dexscreener.com/solana/' + esc(tok.address) + '" target="_blank" rel="noopener">' + esc(t('memo.trading')) + '</a></div>'
     + '<div style="margin-top:10px"><a class="small" href="#/memo">' + esc(t('memo.fullMemo')) + '</a></div>'
     + '<div class="chat-chips"><button class="chip" data-why="1">' + esc(whyQ) + '</button><a class="chip" href="#/jelaskan">' + esc(t('memo.explainSimple')) + '</a></div>';
 }
@@ -1145,6 +1149,45 @@ function renderChatMsgs() {
     const rows = box.querySelectorAll('.msg-row');
     const row = rows[rows.length - 1];
     if (row) row.classList.add('msg-new');
+  }
+  watchLeniSlots();
+  renderDeskPanel();
+}
+
+/* Panel laporan desktop (≥1024px): menampilkan memo state.currentCheck
+   yang sama dengan kartu chat, memakai chatCardHTML yang sama. Di bawah
+   1024px panel disembunyikan CSS dan fungsi ini tidak berpengaruh.
+   Di-render ulang hanya bila objek check atau bahasa berubah — render
+   ulang saat langkah progress akan menghancurkan slot Leni dan membuat
+   Leni bolak-balik. Tombol di panel: tautan hash bekerja alami; baris
+   bukti dan chip "kenapa" diikat lokal di sini karena onChatClick hanya
+   terdelegasi di #chatMsgs. */
+let deskPanelCheck;
+let deskPanelLang = '';
+function renderDeskPanel() {
+  const el = document.getElementById('deskPanel');
+  if (!el) return;
+  const check = state.currentCheck;
+  if (check === deskPanelCheck && lang === deskPanelLang) return;
+  const isNew = !!check && check !== deskPanelCheck;
+  deskPanelCheck = check;
+  deskPanelLang = lang;
+  if (!check) {
+    el.innerHTML = '<div class="deskpanel-head">' + esc(t('deskpanel.title')) + '</div>'
+      + '<div class="empty">' + esc(t('deskpanel.empty')) + '</div>';
+  } else {
+    el.innerHTML = '<div class="deskpanel-head">' + esc(check.token.name) + ' <span class="muted small">' + esc(t('memo.score', { score: check.score })) + '</span></div>'
+      + '<div class="chat-card' + (isNew ? ' deskpanel-new' : '') + '">' + chatCardHTML(check) + '</div>';
+    el.querySelectorAll('[data-ev]').forEach((b) => {
+      b.onclick = () => { const row = b.closest('.evx'); if (row) row.classList.toggle('open'); };
+    });
+    el.querySelectorAll('[data-why]').forEach((b) => {
+      b.onclick = () => {
+        if (!state.currentCheck) return;
+        location.hash = '#/';
+        chatPush({ kind: 'why', check: state.currentCheck });
+      };
+    });
   }
   watchLeniSlots();
 }
@@ -1995,6 +2038,7 @@ function route() {
   else if (h === '#/pengaturan') renderSettings();
   else renderChat();
   watchLeniSlots();
+  renderDeskPanel();
 }
 
 function openDrawer() { leniIdleOff(); document.body.classList.add('drawer-open'); }
