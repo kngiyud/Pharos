@@ -168,10 +168,11 @@ function renderChart(check) {
 
 function evidencePreviewHTML(check) {
   const tradeUrl = 'https://dexscreener.com/solana/' + esc(check.token.address);
-  // Pratinjau ringkas: hanya baris inti. Baris suplemen (bagian creator,
-  // GoPlus) tetap ada di ledger lengkap layar Bukti.
-  const SUPPLEMENT_LABELS = ['Bagian creator', 'GoPlus — suplemen'];
-  const rows = (check.evidence || []).filter((e) => !SUPPLEMENT_LABELS.includes(e.label)).map((e, i) => {
+  // Pratinjau ringkas: hanya baris inti + baris Honeypot. Baris suplemen
+  // dan detail lapis honeypot (fee, riwayat jual, kontrol transfer) hanya
+  // tampil di ledger lengkap layar Bukti.
+  const PREVIEW_HIDDEN_LABELS = ['Bagian creator', 'GoPlus — suplemen', 'Fee transfer', 'Jual di riwayat pool', 'Kontrol transfer'];
+  const rows = (check.evidence || []).filter((e) => !PREVIEW_HIDDEN_LABELS.includes(e.label)).map((e, i) => {
     const det = esc(e.source) + ' · ' + esc(e.time)
       + (e.status === 'failed' ? '<br>Tidak tersedia / gagal' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
