@@ -168,16 +168,16 @@ function renderChart(check) {
 }
 
 function evidencePreviewHTML(check) {
-  const tradeUrl = 'https://dexscreener.com/solana/' + esc(check.token.address);
   // Pratinjau ringkas: hanya baris inti + baris Honeypot. Baris suplemen
   // dan detail lapis honeypot (fee, riwayat jual, kontrol transfer) hanya
-  // tampil di ledger lengkap layar Bukti.
+  // tampil di ledger lengkap layar Bukti. Satu tombol Trading saja per layar
+  // (di kartu chat / aksi memo) — bukan per baris.
   const PREVIEW_HIDDEN_LABELS = ['Bagian creator', 'GoPlus — suplemen', 'Fee transfer', 'Jual di riwayat pool', 'Kontrol transfer'];
   const rows = (check.evidence || []).filter((e) => !PREVIEW_HIDDEN_LABELS.includes(e.label)).map((e, i) => {
     const det = esc(plainSource(e.source)) + ' · ' + esc(e.time)
       + (e.status === 'failed' ? '<br>Tidak tersedia / gagal — ditulis jujur, bukan karangan.' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
-    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><span class="ric">' + rowIcon(e) + '</span> <b>' + esc(plainLabel(e.label)) + ':</b> ' + esc(plainValue(e)) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
+    return '<button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><span class="ric">' + rowIcon(e) + '</span> <b>' + esc(plainLabel(e.label)) + ':</b> ' + esc(plainValue(e)) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button>';
   }).join('');
   return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk sumbernya. Lengkapnya di “Lihat bukti lengkap”.</p>' + rows + '</div>';
 }
@@ -232,6 +232,7 @@ function memoActions(check) {
     + '<button class="pill" id="btnWatch">+ Pantau token ini</button>'
     + '</div>'
     + '<button class="grad-btn" id="btnRecheck">Periksa ulang</button>'
+    + '<a class="ghost-btn" href="https://dexscreener.com/solana/' + esc(a) + '" target="_blank" rel="noopener">Trading ↗</a>'
     + '<a class="ghost-btn" href="https://solscan.io/token/' + esc(a) + '" target="_blank" rel="noopener">Buka di Solscan ↗</a>';
 }
 
