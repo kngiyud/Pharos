@@ -132,6 +132,7 @@ const I18N_ID = {
   'chat.noResultsDefault': 'Token tidak ditemukan di indeks CoinGecko.',
   'chat.confirmTitle': 'Periksa alamat LENGKAP ini dulu.',
   'chat.verified': 'Terverifikasi CoinGecko',
+  'candidates.bestNote': 'Paling meyakinkan',
   'chat.liquidity': 'Likuiditas {usd}',
   'chat.holdersUnknown': 'holder tidak diketahui',
   'chat.noGuess': 'Agen tidak menebak — alamat lengkap dicek dulu sebelum diperiksa.',
@@ -398,6 +399,7 @@ const I18N_EN = {
   'chat.noResultsDefault': 'Token not found in the CoinGecko index.',
   'chat.confirmTitle': 'Check this FULL address first.',
   'chat.verified': 'CoinGecko verified',
+  'candidates.bestNote': 'Most convincing',
   'chat.liquidity': 'Liquidity {usd}',
   'chat.holdersUnknown': 'holder count unknown',
   'chat.noGuess': 'The agent never guesses — the full address is checked before any inspection.',
@@ -588,6 +590,23 @@ function t(key, vars) {
   return s;
 }
 function verdictLabel(v) { const s = t('verdict.' + v); return s === 'verdict.' + v ? v : s; }
+// Nilai delta vonis tersimpan sebagai label Indonesia ('WASPADA', dst):
+// di mode EN tampilkan label bahasa aktif, sisanya apa adanya.
+const VERDICT_LABEL_TO_KEY = { 'RISIKO RENDAH': 'LOW', 'WASPADA': 'WATCH', 'RISIKO TINGGI': 'HIGH' };
+function verdictText(v) {
+  const k = VERDICT_LABEL_TO_KEY[String(v)];
+  return lang === 'en' && k ? verdictLabel(k) : v;
+}
+// Alasan kuote server yang tetap (2 string) diterjemahkan di klien;
+// alasan lain tampil apa adanya.
+function translateQuoteReason(r) {
+  if (lang !== 'en') return r;
+  const map = {
+    'Mode demo: simulasi jual tidak tersedia — jalurnya tidak tervalidasi dari data contoh.': 'Demo mode: sell simulation unavailable — the path is not validated from sample data.',
+    'Kuote Jupiter tidak menjawab — simulasi jual tidak bisa divalidasi saat ini. Ini bukan bukti token tidak bisa dijual.': 'Jupiter did not answer — the sell simulation cannot be validated right now. This is not proof the token cannot be sold.',
+  };
+  return map[String(r)] || r;
+}
 function authorityLabel(v) { const s = t('authority.' + v); return s === 'authority.' + v ? v : s; }
 function setLang(l) {
   if (l !== 'id' && l !== 'en') return;
@@ -955,7 +974,7 @@ function chatEntryHTML(e) {
     const body = e.cands.length
       ? esc(t('chat.foundCandidates', { q: e.q }))
         + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"' + dis + '><span class="dot">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
-          + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
+          + (c.note ? ' <span class="best">' + esc(c.note === 'Paling meyakinkan' ? t('candidates.bestNote') : c.note) + '</span>' : '')
           + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? esc(t('chat.verified')) + ' · ' : '')
           + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? esc(t('chat.liquidity', { usd: fmtUSD(c.liquidityUsd) })) + ' · ' : '')
           + (c.holderCount ? esc(holdersText(c.holderCount)) : esc(t('chat.holdersUnknown'))) + '</span></span></button>').join('')
@@ -1365,6 +1384,7 @@ function translatePlainValue(v, e) {
     'Tidak bisa cetak koin baru': 'Cannot mint new coins',
     'Tidak dijalankan di mode demo': 'Not run in demo mode',
     'Tidak diketahui': 'Unknown',
+    'Tidak bisa dipastikan': 'Cannot be determined',
     'Tidak dilaporkan': 'Not reported',
     'Tidak ada': 'None',
   };
@@ -1500,7 +1520,7 @@ function renderEvidence() {
           const value = amount * priceUsd;
           extra = '<p class="small" style="margin-top:6px">' + t('evidence.sellTestEstimate', { price: fmtPrice(priceUsd), amount: amount.toLocaleString('id-ID'), symbol: esc(check.token.symbol || 'token'), value: fmtPrice(value) }) + '</p>';
         }
-        el.innerHTML = '<h3>' + esc(t('evidence.sellTest')) + '</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || t('evidence.sellTestNoReason')) + '</p>' + extra;
+        el.innerHTML = '<h3>' + esc(t('evidence.sellTest')) + '</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason ? translateQuoteReason(q.reason) : t('evidence.sellTestNoReason')) + '</p>' + extra;
       }
     })
     .catch(() => {
@@ -1582,6 +1602,7 @@ const CHANGE_LABELS_EN = {
 function changeLabel(l) { return lang === 'en' ? (CHANGE_LABELS_EN[l] || l) : l; }
 function changeValue(c, which) {
   const v = c[which];
+  if (lang === 'en' && c.label === 'Verdict') return verdictText(v);
   if (lang === 'en' && (c.label === 'Otoritas mint' || c.label === 'Otoritas freeze')) return authorityLabel(v);
   return v;
 }
@@ -1768,7 +1789,7 @@ async function renderAlerts() {
     view.innerHTML = '<h1>' + esc(t('alerts.title')) + '</h1><p class="lead">' + esc(t('alerts.count', { n: state.alerts.length })) + '</p>'
       + state.alerts.map((a) => '<button class="alert' + (a.read ? '' : ' unread') + '" data-id="' + esc(a.id) + '"><b>' + esc(a.title) + '</b> — ' + esc(a.name)
         + modeTag(a.recorded) + '<div class="small" style="margin-top:4px">' + esc(a.detail) + '</div>'
-        + '<div class="delta">' + esc(a.before) + ' → <b>' + esc(a.after) + '</b></div>'
+        + '<div class="delta">' + esc(verdictText(a.before)) + ' → <b>' + esc(verdictText(a.after)) + '</b></div>'
         + '<div class="when">' + esc(a.atLabel) + ' · ' + esc(a.source) + (a.url ? ' · <a href="' + esc(a.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + esc(t('common.source')) + '</a>' : '') + '</div></button>').join('')
       + '<a class="ghost-btn" href="#/pantau">' + esc(t('alerts.toWatch')) + '</a>';
     view.querySelectorAll('.alert').forEach((b) => {
