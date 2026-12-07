@@ -21,11 +21,12 @@ const VERDICT_LABEL = { LOW: 'RISIKO RENDAH', WATCH: 'WASPADA', HIGH: 'RISIKO TI
 const AUTHORITY_LABEL = { active: 'Masih aktif', revoked: 'Dicabut', unknown: 'Tidak diketahui' };
 
 const state = {
-  status: null, currentCheck: null, lastQuery: '',
-  candidates: [], selected: null, compare: null, explain: null,
+  status: null, currentCheck: null,
+  chatLog: [], compare: null, explain: null,
   watch: [], alerts: [], history: [],
 };
-let workingAbort = null;
+let chatAbort = null;
+let pendingChatCheck = null;
 
 async function api(path, opts) {
   const res = await fetch(path, opts);
@@ -242,25 +243,7 @@ function extractAddress(input) {
   return null;
 }
 
-async function submitQuery(q) {
-  q = (q || '').trim();
-  if (!q) return;
-  state.lastQuery = q;
-  const addr = extractAddress(q);
-  if (addr) {
-    goWorking(addr);
-    return;
-  }
-  // Nama/ticker: daftar calon dulu, jangan pernah ditebak otomatis.
-  view.innerHTML = '<p class="lead" style="margin-top:14px"><span class="spin"></span> Mencari calon token untuk “' + esc(q) + '”…</p>';
-  try {
-    const data = await api('/api/candidates?q=' + encodeURIComponent(q));
-    state.candidates = data.candidates || [];
-    location.hash = '#/calon';
-  } catch (e) {
-    view.innerHTML = '<div class="empty">Pencarian gagal: ' + esc(e.message) + '</div><a class="ghost-btn" href="#/">Kembali</a>';
-  }
-}
+// ---------- chat Leni (beranda). Desain lama (home/calon/konfirmasi/bekerja) dihapus. ----------
 
 const STEPS = [
   { label: 'Cari pool & harga', sum: 'Likuiditas, umur pool, dan harga 24 jam dari CoinGecko.' },
@@ -281,146 +264,259 @@ const STEP_EVIDENCE_LABELS = [
   [],
 ];
 
-function workingHTML(stepIdx, check) {
-  let h = '<h1>Memeriksa token…</h1><p class="lead">Lima langkah. Setiap langkah membawa ringkasan + link datanya.</p><div class="card">';
+const CHAT_GREETING = 'Halo, Kang. Mau periksa token apa? Tulis namanya, atau tempel alamatnya. Aku yang periksa, Kang tinggal baca kesimpulannya.';
+
+function chatAvatar(face) {
+  return '<span class="mini" aria-hidden="true">' + (face || LENI.base) + '</span>';
+}
+
+function chatChartHTML(check) {
+  const savedTf = chartTf, savedSel = chartSel;
+  chartTf = 'hour'; chartSel = -1;
+  const data = chartPoints(check);
+  if (!data.length) { chartTf = savedTf; chartSel = savedSel; return ''; }
+  const html = '<div class="chartbox" style="margin-top:10px">' + chartSVG(check) + '<div class="chartcap">' + chartCap(check) + '</div></div>';
+  chartTf = savedTf; chartSel = savedSel;
+  return html;
+}
+
+function chatCardHTML(check) {
+  const t = check.token;
+  const initial = esc((t.symbol || t.name || '?').slice(0, 1));
+  const logo = t.imageUrl
+    ? '<span class="memo-logo">' + initial + '<img src="' + esc(t.imageUrl) + '" alt="Logo ' + esc(t.name) + '" onerror="this.remove()"></span>'
+    : '<span class="memo-logo">' + initial + '</span>';
+  const whyQ = { LOW: 'Kenapa risikonya rendah?', WATCH: 'Kenapa waspada?', HIGH: 'Kenapa risiko tinggi?', UNKNOWN: 'Kenapa tak diketahui?' }[check.verdict] || 'Kenapa verdictnya begini?';
+  return '<div class="memo-hero">' + logo
+    + '<div><div style="font-weight:800;font-size:17px">' + esc(t.name) + ' <span class="muted">(' + esc(t.symbol) + ')</span></div>'
+    + verdictBadge(check.verdict) + ' <span class="muted small">skor ' + check.score + '/100</span> ' + modeTag(check.recorded) + '</div>'
+    + '<span class="memo-leni"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span></span></div>'
+    + '<div class="scorebar"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + scoreBarColor(check.score) + '"></i></div>'
+    + '<div class="addr">' + esc(t.address) + '</div>'
+    + '<div class="sub2 small">Pool ' + esc(t.dex || 'Solana') + ' · diperiksa ' + esc(check.fetchedAtLabel) + '</div>'
+    + chatChartHTML(check)
+    + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
+    + evidencePreviewHTML(check)
+    + memoMeta(check)
+    + '<div class="why">' + esc(check.conclusion) + '</div>'
+    + unknownBlock(check)
+    + conflictBlock(check)
+    + '<div class="chat-actions"><a class="btn primary" href="#/bukti">Lihat bukti lengkap</a><a class="btn ghost" href="https://dexscreener.com/solana/' + esc(t.address) + '" target="_blank" rel="noopener">Trading ↗</a></div>'
+    + '<div style="margin-top:10px"><a class="small" href="#/memo">Memo lengkap →</a></div>'
+    + '<div class="chat-chips"><button class="chip" data-why="1">' + whyQ + '</button><a class="chip" href="#/jelaskan">Jelaskan lebih sederhana</a></div>';
+}
+
+function chatProgressHTML(e) {
+  if (e.cancelled) return 'Pemeriksaan dibatalkan.';
+  if (e.error) return 'Pemeriksaan gagal: ' + esc(e.error) + '<br>Coba lagi sebentar lagi.<div class="chat-chips"><button class="chip" data-retry="' + esc(e.addr) + '">Coba lagi</button></div>';
+  if (e.noResults) return esc(e.message || 'Token tidak ditemukan di indeks CoinGecko.') + '<div class="small muted" style="margin-top:6px">Tempel alamat mint lengkap (32–44 karakter) dari Solscan atau halaman pool.</div>';
+  let h = 'Aku periksa ya, Kang…<div style="margin-top:8px">';
   STEPS.forEach((s, i) => {
-    const cls = check ? 'done' : (i < stepIdx ? 'done' : i === stepIdx ? 'doing' : '');
-    const icon = check || i < stepIdx ? '✓' : i === stepIdx ? '<span class="spin"></span>' : (i + 1);
-    let sum = '';
-    if (check) {
-      const ev = check.evidence || [];
-      const row = STEP_EVIDENCE_LABELS[i].map((l) => ev.find((e) => e.label === l)).find(Boolean);
-      if (row) {
-        sum = '<div class="sum">' + esc(row.value) + ' — ' + esc(row.source) + (row.url ? ' · <a href="' + esc(row.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '') + '</div>';
-      } else if (i === 4) {
-        sum = '<div class="sum">Verdict ' + esc(VERDICT_LABEL[check.verdict] || check.verdict) + ' · skor ' + check.score + '</div>';
-      } else {
-        sum = '<div class="sum">' + esc(s.sum) + '</div>';
-      }
+    const done = !!e.check || i < e.stepIdx;
+    const doing = !e.check && i === e.stepIdx;
+    const icon = done ? '✓' : doing ? '<span class="spin"></span>' : (i + 1);
+    let sum = esc(s.sum);
+    if (e.check) {
+      const ev = e.check.evidence || [];
+      const row = STEP_EVIDENCE_LABELS[i].map((l) => ev.find((x) => x.label === l)).find(Boolean);
+      if (row) sum = esc(plainValue(row)) + ' — ' + esc(plainSource(row.source)) + (row.url ? ' · <a href="' + esc(row.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
+      else if (i === 4) sum = 'Verdict ' + esc(VERDICT_LABEL[e.check.verdict] || e.check.verdict) + ' · skor ' + e.check.score;
     }
-    h += '<div class="step ' + cls + '"><span class="ic">' + icon + '</span><div><b>' + esc(s.label) + '</b><div class="sum">' + (sum || esc(s.sum)) + '</div></div></div>';
+    h += '<div class="step' + (done ? ' done' : doing ? ' doing' : '') + '"><span class="ic">' + icon + '</span><div><b>' + esc(s.label) + '</b><div class="sum">' + sum + '</div></div></div>';
   });
-  h += '</div><button class="ghost-btn" id="btnCancelWork">Batalkan</button>';
+  h += '</div>';
+  if (!e.done) h += '<div class="chat-chips"><button class="chip" data-cancel="1">Batalkan</button></div>';
   return h;
 }
 
-async function goWorking(address) {
-  location.hash = '#/bekerja';
-  workingAbort = new AbortController();
-  let stepIdx = 0;
-  const timer = setInterval(() => {
-    if (stepIdx < 4) {
-      stepIdx++;
-      if (location.hash === '#/bekerja') view.innerHTML = workingHTML(stepIdx, null);
-    }
-  }, 700);
-  view.innerHTML = workingHTML(0, null);
-  $('#btnCancelWork').onclick = () => { workingAbort.abort(); clearInterval(timer); location.hash = '#/'; };
+function chatEntryHTML(e) {
+  if (e.kind === 'me') return '<div class="msg-row me"><div class="bubble user">' + esc(e.text) + '</div></div>';
+  if (e.kind === 'card') {
+    return '<div class="msg-row">' + chatAvatar(leniFace(e.check.verdict)) + '<div class="chat-card">' + chatCardHTML(e.check) + '</div></div>';
+  }
+  if (e.kind === 'options') {
+    const body = e.cands.length
+      ? 'Aku menemukan beberapa calon untuk “' + esc(e.q) + '”. Pilih SATU — ketuk untuk melihat alamat lengkapnya dulu.'
+        + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
+          + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
+          + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? 'Terverifikasi CoinGecko · ' : '')
+          + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + ' · ' : '')
+          + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder' : 'holder tidak diketahui') + '</span></span></button>').join('')
+        + '<div class="small muted" style="margin-top:8px">Agen tidak menebak — alamat lengkap dicek dulu sebelum diperiksa.</div>'
+      : 'Untuk “' + esc(e.q) + '”, aku tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Aku tidak menebak — tempel alamat mint lengkapnya ya, Kang.';
+    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + body + '</div></div>';
+  }
+  if (e.kind === 'confirm') {
+    const c = e.cand;
+    const dis = e.answered ? ' disabled' : '';
+    return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">Periksa alamat LENGKAP ini dulu, Kang.'
+      + '<div class="card"><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3>'
+      + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
+      + '<div style="margin-top:10px"><a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
+      + '<a class="pill-btn" href="https://dexscreener.com/solana/' + esc(c.address) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
+      + '<a class="pill-btn" href="https://birdeyeterminal.com/solana/token/' + esc(c.address) + '" target="_blank" rel="noopener">Birdeye ↗</a></div>'
+      + '<p class="small muted" style="margin-top:10px">' + (c.gtVerified ? 'Terverifikasi CoinGecko. ' : '')
+      + (c.liquidityUsd ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + '. ' : '')
+      + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder.' : '') + '</p></div>'
+      + '<div class="chat-chips"><button class="chip" data-yes="1"' + dis + '>Ya, token ini</button><button class="chip" data-no="1"' + dis + '>Bukan, cari lagi</button></div>'
+      + '</div></div>';
+  }
+  if (e.kind === 'progress') return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + chatProgressHTML(e) + '</div></div>';
+  return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + e.html + '</div></div>';
+}
+
+function renderChatMsgs() {
+  const box = $('#chatMsgs');
+  if (!box) return;
+  box.innerHTML = state.chatLog.map(chatEntryHTML).join('');
+}
+
+function chatScroll() {
+  requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+}
+
+function chatPush(e) {
+  state.chatLog.push(e);
+  renderChatMsgs();
+  chatScroll();
+}
+
+function openCheckInChat(addr) {
+  pendingChatCheck = { address: addr, display: 'Periksa ulang ' + shortAddr(addr) };
+  location.hash = '#/';
+}
+
+async function chatAsk(q, display) {
+  q = (q || '').trim();
+  if (!q) return;
+  if (chatAbort) { toast('Tunggu pemeriksaan selesai dulu.'); return; }
+  chatPush({ kind: 'me', text: display || q });
+  const addr = extractAddress(q);
+  if (addr) { chatStartCheck(addr); return; }
+  const searching = { kind: 'leni', html: '<span class="spin"></span> Mencari calon token untuk “' + esc(q) + '”…' };
+  chatPush(searching);
   try {
-    const res = await fetch('/api/check?address=' + encodeURIComponent(address), { signal: workingAbort.signal });
+    const data = await api('/api/candidates?q=' + encodeURIComponent(q));
+    const cands = data.candidates || [];
+    state.chatLog[state.chatLog.length - 1] = { kind: 'options', q, cands };
+    renderChatMsgs(); chatScroll();
+  } catch (err) {
+    state.chatLog[state.chatLog.length - 1] = { kind: 'leni', html: 'Pencarian gagal: ' + esc(err.message) + '<br>Coba lagi sebentar lagi.' };
+    renderChatMsgs(); chatScroll();
+  }
+}
+
+async function chatStartCheck(addr) {
+  if (chatAbort) return;
+  const entry = { kind: 'progress', addr, stepIdx: 0, check: null, done: false, cancelled: false, error: null, noResults: false, message: '' };
+  chatPush(entry);
+  chatAbort = new AbortController();
+  const timer = setInterval(() => {
+    if (entry.stepIdx < 4) { entry.stepIdx++; renderChatMsgs(); }
+  }, 700);
+  try {
+    const res = await fetch('/api/check?address=' + encodeURIComponent(addr), { signal: chatAbort.signal });
     const check = await res.json().catch(() => ({}));
     clearInterval(timer);
+    chatAbort = null;
     if (!res.ok) throw new Error(check.error || ('HTTP ' + res.status));
     if (check.noResults) {
+      entry.done = true; entry.noResults = true; entry.message = check.message || '';
       state.currentCheck = null;
-      view.innerHTML = noResultsHTML(address, check.message);
+      renderChatMsgs(); chatScroll();
       return;
     }
     state.currentCheck = check;
-    view.innerHTML = workingHTML(5, check);
-    setTimeout(() => { location.hash = '#/memo'; }, 650);
+    entry.done = true; entry.check = check;
+    renderChatMsgs();
+    chatPush({ kind: 'card', check });
   } catch (e) {
     clearInterval(timer);
+    chatAbort = null;
     if (e.name === 'AbortError') return;
-    view.innerHTML = '<div class="empty">Pemeriksaan gagal: ' + esc(e.message) + '<br>Coba lagi sebentar lagi.</div>'
-      + '<button class="grad-btn" id="btnRetry">Coba lagi</button><a class="ghost-btn" href="#/">Kembali</a>';
-    const b = $('#btnRetry');
-    if (b) b.onclick = () => goWorking(address);
+    entry.done = true; entry.error = e.message;
+    renderChatMsgs(); chatScroll();
   }
 }
 
-function noResultsHTML(address, message) {
-  return '<h1>Tidak ada hasil</h1>'
-    + '<p class="lead">' + esc(message || 'Token tidak ditemukan di indeks CoinGecko.') + '</p>'
-    + '<div class="card"><h3>Yang bisa kamu coba</h3>'
-    + '<ul class="small muted" style="margin-left:16px;line-height:1.8">'
-    + '<li>Tempel alamat mint lengkap (32–44 karakter) dari Solscan atau halaman pool.</li>'
-    + '<li>Token bonding-curve yang belum lulus ke DEX tidak terindeks — tunggu sampai lulus.</li>'
-    + '<li>Periksa ejaan ticker/nama, lalu cari lagi lewat daftar calon.</li>'
-    + '</ul></div>'
-    + '<div class="addr" style="margin-top:10px">Alamat yang dicari: ' + esc(address) + '</div>'
-    + '<a class="grad-btn" href="#/">Cari token lain</a>';
-}
-
-// ---------- views ----------
-function renderHome() {
-  const last = state.currentCheck;
-  view.innerHTML = '<h1>Cek token sebelum percaya.</h1>'
-    + '<p class="lead">Tempel alamat mint, link pool, atau nama token. Agen memeriksa likuiditas, holder, otoritas mint, dan harga — lalu menulis memo berbahasa sederhana.</p>'
-    + (state.status && state.status.mode === 'demo'
-      ? '<div class="note" style="margin-top:12px">Mode demo: data contoh yang ditandai Recorded. Isi COINGECKO_API_KEY di .env untuk data live.</div>' : '')
-    + '<div class="mascot-row"><span class="mascot" aria-hidden="true">' + LENI.base + '</span><div class="bubble agent">Halo, Kang. Token apa yang mau diperiksa hari ini? Tempel alamatnya, atau tulis nama/tickernya — aku carikan calonnya dulu, tidak langsung menebak.</div></div>'
-    + '<form id="qForm" class="chat-input"><input type="text" id="qInput" placeholder="Alamat mint / link / nama token…" autocomplete="off"><button type="submit">Cek</button></form>'
-    + '<div><button class="pill-btn" data-chip="Bonk">Contoh: Bonk</button><button class="pill-btn" data-chip="Jupiter">Contoh: Jupiter</button><button class="pill-btn" data-chip="XYZ">Contoh: XYZ</button></div>'
-    + (last ? '<div class="card"><h3>Pemeriksaan terakhir</h3><p style="margin-top:6px">' + esc(last.token.name) + ' ' + verdictBadge(last.verdict) + modeTag(last.recorded) + '</p><a class="grad-btn" href="#/memo">Lihat memo</a></div>' : '')
-    + '<div class="card"><h3>Cara kerja agen</h3><ol class="small muted" style="margin-left:16px;line-height:1.9;margin-top:6px">'
-    + '<li>Alamat dulu — ticker tidak pernah ditebak otomatis.</li>'
-    + '<li>Verdict dari rules deterministik, bukan tebakan model.</li>'
-    + '<li>Setiap angka berlink ke sumbernya.</li>'
-    + '<li>Yang tidak bisa diperiksa ditulis jujur, bukan dikarang.</li>'
-    + '</ol></div>';
-  $('#qForm').onsubmit = (e) => { e.preventDefault(); submitQuery($('#qInput').value); };
-  view.querySelectorAll('[data-chip]').forEach((b) => { b.onclick = () => submitQuery(b.dataset.chip); });
-  const input = $('#qInput');
-  if (state.lastQuery) input.value = state.lastQuery;
-  input.focus();
-}
-
-function renderCandidates() {
-  const q = state.lastQuery;
-  const cands = state.candidates;
-  if (!cands.length) {
-    view.innerHTML = '<h1>Tidak ada calon yang meyakinkan</h1>'
-      + '<p class="lead">Untuk “' + esc(q) + '”, agen tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Agen tidak menebak — tempel alamat mint lengkapnya.</p>'
-      + '<div class="empty">Token bonding-curve yang belum lulus atau belum terindeks tidak muncul di pencarian ini.</div>'
-      + '<a class="grad-btn" href="#/">Kembali — tempel alamat mint</a>';
+function onChatClick(e) {
+  const t = e.target.closest('button, a');
+  if (!t) return;
+  if (t.dataset.chipEx) { chatAsk(t.dataset.chipEx); return; }
+  if (t.dataset.opt !== undefined) {
+    const entry = state.chatLog.find((x) => x.kind === 'options');
+    const cand = entry && entry.cands[Number(t.dataset.opt)];
+    if (!cand) return;
+    chatPush({ kind: 'confirm', cand, answered: false });
     return;
   }
-  view.innerHTML = '<h1>Calon untuk “' + esc(q) + '”</h1>'
-    + '<p class="lead">Pilih SATU token untuk diperiksa. Urutan: terverifikasi → likuiditas → umur pool → holder. Ketuk untuk melihat alamat lengkapnya sebelum diperiksa.</p>'
-    + cands.map((c, i) => '<button class="cand" data-i="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
-      + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
-      + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? 'Terverifikasi CoinGecko · ' : '')
-      + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + ' · ' : '')
-      + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder' : 'holder tidak diketahui') + '</span></span></button>').join('')
-    + '<a class="ghost-btn" href="#/">Bukan yang ini — cari lagi</a>';
-  view.querySelectorAll('.cand').forEach((b) => {
-    b.onclick = () => { state.selected = state.candidates[Number(b.dataset.i)]; location.hash = '#/konfirmasi'; };
-  });
+  if (t.dataset.yes !== undefined || t.dataset.no !== undefined) {
+    const entry = [...state.chatLog].reverse().find((x) => x.kind === 'confirm' && !x.answered);
+    if (!entry) return;
+    entry.answered = true;
+    if (t.dataset.yes !== undefined) {
+      chatPush({ kind: 'me', text: 'Ya, token ini' });
+      chatStartCheck(entry.cand.address);
+    } else {
+      renderChatMsgs();
+      chatPush({ kind: 'leni', html: 'Oke, tulis nama atau alamat lain ya, Kang.' });
+    }
+    return;
+  }
+  if (t.dataset.why !== undefined) {
+    const check = state.currentCheck;
+    if (!check) return;
+    const reasons = (check.breakdown || []).map((b) => '<li>' + esc(b.reason) + ' (+' + b.points + ')</li>').join('');
+    const body = reasons
+      ? 'Ini alasan verdictnya, Kang:<ul style="margin:6px 0 0 16px;line-height:1.7">' + reasons + '</ul><div class="small muted" style="margin-top:6px">Total skor ' + check.score + '/100.</div>'
+      : 'Tidak ada faktor risiko yang terpicu — skor 0. Makanya verdictnya ' + esc(VERDICT_LABEL[check.verdict] || check.verdict) + '.';
+    chatPush({ kind: 'leni', html: body });
+    return;
+  }
+  if (t.dataset.retry !== undefined) { chatStartCheck(t.dataset.retry); return; }
+  if (t.dataset.cancel !== undefined) {
+    const entry = [...state.chatLog].reverse().find((x) => x.kind === 'progress' && !x.done);
+    if (entry) { entry.done = true; entry.cancelled = true; }
+    if (chatAbort) chatAbort.abort();
+    renderChatMsgs();
+    return;
+  }
+  if (t.hasAttribute('data-ev')) {
+    const btn = t.closest('.evx');
+    if (btn) btn.classList.toggle('open');
+    return;
+  }
 }
 
-function renderConfirm() {
-  const c = state.selected;
-  if (!c) { location.hash = '#/'; return; }
-  view.innerHTML = '<h1>Konfirmasi token ini?</h1>'
-    + '<p class="lead">Periksa alamat LENGKAP di bawah. Penelitian hanya jalan setelah kamu menekan “Ya, token ini”.</p>'
-    + '<div class="card"><h3>' + esc(c.name) + ' (' + esc(c.symbol) + ')</h3>'
-    + '<div class="addr" style="margin-top:8px">' + esc(c.address) + '</div>'
-    + '<div style="margin-top:10px"><button class="pill-btn" id="btnCopy">Salin alamat</button>'
-    + '<a class="pill-btn" href="https://solscan.io/token/' + esc(c.address) + '" target="_blank" rel="noopener">Solscan ↗</a>'
-    + '<a class="pill-btn" href="https://dexscreener.com/solana/' + esc(c.address) + '" target="_blank" rel="noopener">DexScreener ↗</a>'
-    + '<a class="pill-btn" href="https://birdeyeterminal.com/solana/token/' + esc(c.address) + '" target="_blank" rel="noopener">Birdeye ↗</a></div>'
-    + '<p class="small muted" style="margin-top:10px">' + (c.gtVerified ? 'Terverifikasi CoinGecko. ' : '')
-    + (c.liquidityUsd ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + '. ' : '')
-    + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder.' : '') + '</p></div>'
-    + '<button class="grad-btn" id="btnYes">Ya, token ini</button>'
-    + '<button class="ghost-btn" id="btnNo">Bukan, cari lagi</button>';
-  $('#btnCopy').onclick = async () => {
-    try { await navigator.clipboard.writeText(c.address); toast('Alamat disalin.'); }
-    catch { toast('Salin manual: alamat sudah tampil lengkap.'); }
+function renderChat() {
+  evOpen = -1;
+  if (!state.chatLog.length) {
+    state.chatLog.push({
+      kind: 'leni',
+      html: esc(CHAT_GREETING)
+        + (state.status && state.status.mode === 'demo' ? '<div class="small muted" style="margin-top:8px">Mode demo: data contoh yang ditandai Recorded.</div>' : '')
+        + '<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">Contoh: Bonk</button><button class="chip" data-chip-ex="Jupiter">Contoh: Jupiter</button><button class="chip" data-chip-ex="XYZ">Contoh: XYZ</button></div>',
+    });
+  }
+  view.innerHTML = '<div class="chat-wrap"><div id="chatMsgs"></div>'
+    + '<form class="chat-composer" id="chatForm"><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></form></div>';
+  renderChatMsgs();
+  $('#chatForm').onsubmit = (ev) => {
+    ev.preventDefault();
+    const inp = $('#chatInput');
+    const q = inp.value;
+    inp.value = '';
+    inp.focus();
+    chatAsk(q);
   };
-  $('#btnYes').onclick = () => goWorking(c.address);
-  $('#btnNo').onclick = () => { location.hash = '#/calon'; };
+  $('#chatMsgs').addEventListener('click', onChatClick);
+  if (pendingChatCheck) {
+    const p = pendingChatCheck;
+    pendingChatCheck = null;
+    chatAsk(p.address, p.display);
+  } else {
+    chatScroll();
+  }
 }
 
 function thresholdCardHTML(check) {
@@ -532,7 +628,7 @@ function renderMemo() {
       location.hash = '#/pantau';
     } catch (e) { toast('Gagal: ' + e.message); }
   };
-  $('#btnRecheck').onclick = () => goWorking(check.token.address);
+  $('#btnRecheck').onclick = () => { pendingChatCheck = { address: check.token.address, display: 'Periksa ulang ' + check.token.name }; location.hash = '#/'; };
   loadThresholdCard(check);
   loadMemoFoot(check);
 }
@@ -736,7 +832,7 @@ async function renderCompare() {
         + '<div class="row"><span class="rl">Harga 24 jam</span><span class="rv">' + fmtPct(it.priceChange24h) + '</span></div>'
         + '</div><button class="ghost-btn btn-open" data-addr="' + esc(it.address) + '">Periksa token ini</button></div>').join('')
       + '<a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
-    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => openCheckInChat(b.dataset.addr); });
   } catch (e) {
     view.innerHTML = '<div class="empty">Perbandingan gagal: ' + esc(e.message) + '</div><a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
   }
@@ -757,7 +853,7 @@ async function renderHistory() {
         + '<p class="small muted" style="margin-top:6px">Diperiksa ' + esc(h.checkedAtLabel) + ' · skor ' + h.score + '</p>'
         + (h.changes && h.changes.length ? '<div style="margin-top:8px"><b class="small">Apa yang berubah:</b>' + h.changes.map((c) => '<div class="kv"><span>' + esc(c.label) + '</span><span class="' + (c.direction === 'buruk' ? 'diff-buruk' : 'diff-baik') + '">' + esc(c.before) + ' → ' + esc(c.after) + '</span></div>').join('') + '</div>' : '<p class="small muted" style="margin-top:8px">Tidak ada perubahan sejak pemeriksaan sebelumnya.</p>')
         + '<button class="ghost-btn btn-open" data-addr="' + esc(h.address) + '">Periksa lagi</button></div>').join('');
-    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => openCheckInChat(b.dataset.addr); });
   } catch (e) {
     view.innerHTML = '<div class="empty">Gagal memuat riwayat: ' + esc(e.message) + '</div>';
   }
@@ -804,7 +900,7 @@ async function renderWatch() {
         renderWatch();
       } catch (e) { toast('Gagal: ' + e.message); }
     };
-    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => goWorking(b.dataset.addr); });
+    view.querySelectorAll('.btn-open').forEach((b) => { b.onclick = () => openCheckInChat(b.dataset.addr); });
     view.querySelectorAll('.btn-del').forEach((b) => {
       b.onclick = async () => {
         await api('/api/watch?address=' + encodeURIComponent(b.dataset.addr), { method: 'DELETE' });
@@ -881,15 +977,13 @@ function route() {
   const h = location.hash || '#/';
   document.querySelectorAll('[data-nav]').forEach((a) => {
     const key = a.dataset.nav;
-    a.classList.toggle('on', (key === 'home' && (h === '#/' || h === '#/calon' || h === '#/konfirmasi' || h === '#/bekerja' || h === '#/memo' || h === '#/bukti' || h === '#/jelaskan' || h === '#/bandingkan'))
+    a.classList.toggle('on', (key === 'home' && (h === '#/' || h === '#/memo' || h === '#/bukti' || h === '#/jelaskan' || h === '#/bandingkan'))
       || (key === 'pantau' && h === '#/pantau')
       || (key === 'riwayat' && h === '#/riwayat')
       || (key === 'peringatan' && h === '#/peringatan'));
   });
   window.scrollTo(0, 0);
-  if (h === '#/') renderHome();
-  else if (h === '#/calon') renderCandidates();
-  else if (h === '#/konfirmasi') renderConfirm();
+  if (h === '#/') renderChat();
   else if (h === '#/memo') renderMemo();
   else if (h === '#/bukti') renderEvidence();
   else if (h === '#/jelaskan') renderExplain();
@@ -897,8 +991,7 @@ function route() {
   else if (h === '#/riwayat') renderHistory();
   else if (h === '#/pantau') renderWatch();
   else if (h === '#/peringatan') renderAlerts();
-  else if (h === '#/bekerja') { /* dirender oleh goWorking */ }
-  else renderHome();
+  else renderChat();
 }
 
 async function init() {

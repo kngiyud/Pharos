@@ -50,6 +50,28 @@ input[type=number]:focus{border-color:var(--grad2)}
 .chat-input{display:flex;gap:8px;margin-top:14px}
 .chat-input input{flex:1}
 .chat-input button{flex:none;background:linear-gradient(100deg,var(--grad1),var(--grad2));color:#fff;font-weight:700;border:none;border-radius:14px;padding:0 18px}
+/* chat Leni (beranda) */
+.chat-wrap{display:flex;flex-direction:column}
+#chatMsgs{display:flex;flex-direction:column}
+.msg-row{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
+.msg-row.me{justify-content:flex-end}
+.msg-row .mini{flex:none;width:28px;height:28px}
+.msg-row .mini svg{width:28px;height:28px;display:block}
+.msg-row .bubble{margin-top:0}
+.msg-row .bubble.agent{max-width:calc(100% - 36px)}
+.msg-row .cand{margin-top:8px}
+.chat-card{background:var(--surface);border:1px solid var(--border);border-radius:17px;padding:14px;max-width:calc(100% - 36px)}
+.chat-card .card{margin-top:10px}
+.chat-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{font:inherit;font-size:13.5px;color:var(--text);background:rgba(74,222,128,.10);border:1px solid rgba(74,222,128,.4);border-radius:999px;padding:8px 13px;text-decoration:none}
+.chip:disabled{opacity:.45}
+.chat-actions{display:flex;gap:8px;margin-top:12px}
+.chat-actions .btn{flex:1;text-align:center;font-size:13.5px;font-weight:700;padding:11px 8px;border-radius:999px}
+.chat-actions .btn.primary{border:none;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.chat-actions .btn.ghost{background:transparent;border:1px solid var(--border);color:var(--text);text-decoration:none;display:flex;align-items:center;justify-content:center}
+.chat-composer{position:sticky;bottom:52px;display:flex;gap:8px;align-items:center;padding:14px 0 8px;background:linear-gradient(180deg,rgba(6,15,10,0),var(--bg) 40%);z-index:5}
+.chat-composer input{flex:1}
+.chat-composer button{flex:none;width:48px;height:48px;border:none;border-radius:50%;background:linear-gradient(135deg,var(--grad1),var(--grad2));color:#06281A;font-size:20px;font-weight:800}
 /* kaca: hanya elemen hero (memo + input chat) */
 .glass-hero{position:relative;overflow:hidden;border-radius:17px;margin-top:12px}
 .glass-hero__refract{position:absolute;inset:0;border-radius:inherit;isolation:isolate;backdrop-filter:blur(14px) url(#lg-memo) brightness(1.08) saturate(1.5);-webkit-backdrop-filter:blur(14px) url(#lg-memo) brightness(1.08) saturate(1.5)}
