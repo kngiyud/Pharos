@@ -1744,6 +1744,8 @@ async function renderAlerts() {
     view.querySelectorAll('.alert').forEach((b) => {
       b.onclick = async () => {
         await api('/api/alerts/read', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: b.dataset.id }) });
+        const entry = state.alerts.find((a) => a.id === b.dataset.id);
+        if (entry) entry.read = true;
         b.classList.remove('unread');
         updateAlertBadge();
       };
