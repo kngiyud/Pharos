@@ -266,8 +266,9 @@ const I18N_ID = {
   'alerts.count': '{n} peringatan.',
   'alerts.loadFailed': 'Gagal memuat peringatan: {msg}',
   'settings.title': 'Pengaturan',
-  'settings.lead': 'Pengaturan aplikasi ini. Tidak ada dompet, tidak ada kunci — kunci CoinGecko hanya dibaca server dari .env.',
+  'settings.lead': 'Pengaturan aplikasi ini. Tidak ada dompet, tidak ada kunci — kunci CoinGecko hanya dibaca server, tidak pernah ditampilkan di sini.',
   'settings.modeTitle': 'Mode data',
+  'settings.sourcesActive': ' Sumber aktif: {srcs}.',
   'settings.modeFailed': 'Mode tidak bisa dimuat.',
   'settings.historyTitle': 'Riwayat pemeriksaan',
   'settings.historyText': 'Menghapus semua entri riwayat di perangkat ini. Pantauan tidak ikut terhapus.',
@@ -531,8 +532,9 @@ const I18N_EN = {
   'alerts.count': '{n} alerts.',
   'alerts.loadFailed': 'Failed to load alerts: {msg}',
   'settings.title': 'Settings',
-  'settings.lead': 'This app’s settings. No wallet, no keys — the CoinGecko key is only read by the server from .env.',
+  'settings.lead': 'This app’s settings. No wallet, no keys — the CoinGecko key is only read by the server, never shown here.',
   'settings.modeTitle': 'Data mode',
+  'settings.sourcesActive': ' Active sources: {srcs}.',
   'settings.modeFailed': 'Mode couldn’t be loaded.',
   'settings.historyTitle': 'Check history',
   'settings.historyText': 'Deletes all history entries on this device. Watched tokens are not affected.',
@@ -592,6 +594,7 @@ function setLang(l) {
   lang = l;
   try { localStorage.setItem('longtail-lang', l); } catch { /* abaikan */ }
   applyStaticStrings();
+  syncDrawerLang();
   route();
 }
 function applyStaticStrings() {
@@ -1603,9 +1606,9 @@ async function renderSettings() {
     if (el) {
       if (st.mode === 'live') {
         const srcs = Object.entries(st.sources || {}).filter(([, v]) => v).map(([k]) => k).join(', ');
-        el.textContent = st.note + (srcs ? ' Sumber aktif: ' + srcs + '.' : '');
+        el.textContent = t('shell.drawerLiveText') + (srcs ? t('settings.sourcesActive', { srcs }) : '');
       } else {
-        el.textContent = st.note;
+        el.textContent = t('shell.drawerDemoText');
       }
     }
   } catch {
