@@ -1081,7 +1081,7 @@ function chatEntryHTML(e) {
       + '<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">' + esc(t('chat.example', { name: 'Bonk' })) + '</button><button class="chip" data-chip-ex="Jupiter">' + esc(t('chat.example', { name: 'Jupiter' })) + '</button><button class="chip" data-chip-ex="XYZ">' + esc(t('chat.example', { name: 'XYZ' })) + '</button></div></div></div>';
   }
   if (e.kind === 'searching') {
-    return '<div class="msg-row">' + '<div class="bubble agent"><span class="spin"></span> ' + esc(t('chat.searching', { q: e.q })) + '</div></div>';
+    return '<div class="msg-row">' + '<div class="bubble agent"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span> ' + esc(t('chat.searching', { q: e.q })) + '</div></div>';
   }
   if (e.kind === 'searchError') {
     return '<div class="msg-row">' + '<div class="bubble agent">' + esc(t('chat.searchFailed', { msg: e.message })) + '<br>' + esc(t('chat.searchFailedRetry')) + '</div></div>';
@@ -1130,10 +1130,22 @@ function chatEntryHTML(e) {
   return '<div class="msg-row">' + '<div class="bubble agent">' + e.html + '</div></div>';
 }
 
+let prevLastKind = null;
+let prevChatLen = -1;
 function renderChatMsgs() {
   const box = $('#chatMsgs');
   if (!box) return;
+  const last = state.chatLog[state.chatLog.length - 1];
+  const kindChanged = prevLastKind !== null && last && last.kind !== prevLastKind;
+  const grew = prevChatLen !== -1 && state.chatLog.length > prevChatLen;
+  prevLastKind = last ? last.kind : null;
+  prevChatLen = state.chatLog.length;
   box.innerHTML = state.chatLog.map(chatEntryHTML).join('');
+  if (kindChanged || grew) {
+    const rows = box.querySelectorAll('.msg-row');
+    const row = rows[rows.length - 1];
+    if (row) row.classList.add('msg-new');
+  }
   watchLeniSlots();
 }
 
