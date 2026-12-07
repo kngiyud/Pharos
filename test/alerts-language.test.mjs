@@ -37,7 +37,7 @@ test('renderAlertText ID byte-identik dengan prosa lama', () => {
     before: 'WASPADA', after: 'RISIKO TINGGI',
   });
   assert.deepEqual(t('liquidity', { from: 200000, to: 84000 }), {
-    title: 'Likuiditas turun lebih dari separuh',
+    title: 'Likuiditas turun separuh atau lebih',
     detail: 'Likuiditas Token Baru XYZ menyusut dari $200,000 menjadi $84,000.',
     before: '$200,000', after: '$84,000',
   });
@@ -73,6 +73,9 @@ test('renderAlertText EN: prosa Inggris + format angka Inggris', () => {
   const holders = t('holders', { from: 20, to: 41 });
   assert.equal(holders.before, '20.0%');
   assert.equal(holders.detail, 'The top 10 holders’ share fell from 20.0% to 41.0% — most of them are selling.');
+  // Pemicu likuiditas berbunyi di ambang tepat 50% (<= setengah): judul
+  // harus "separuh atau lebih", bukan "lebih dari separuh" (D8).
+  assert.equal(t('liquidity', { from: 200000, to: 100000 }).title, 'Liquidity fell by half or more');
   const threshold = t('threshold', { threshold: 100, prevPriceUsd: 120, newPrice: 90 });
   assert.equal(threshold.detail, 'The price of Token Baru XYZ moved down past the threshold $100 — from $120 to $90.');
   // Deskriptor yang sama dirender dua bahasa tanpa menyimpan prosa: itulah

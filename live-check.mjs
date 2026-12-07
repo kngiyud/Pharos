@@ -170,7 +170,7 @@ export function parseLiveCheck(mint, opts = {}, atLabel, lang = 'id') {
   } else if (honeypot === 'no') {
     ev('Honeypot', tr('valHoneypotNo', lang), 'CoinGecko — token info', coinUrl);
   } else {
-    ev('Honeypot', tr('valHoneypotUnknown', lang), 'CoinGecko — token info (is_honeypot: unknown)', coinUrl, 'failed');
+    ev('Honeypot', tr('valHoneypotUnknown', lang), 'CoinGecko — token info (is_honeypot: unknown)', coinUrl, 'unknown');
   }
   if (rug?.score !== undefined) {
     ev('Skor RugCheck', tr('valRugScore', lang, { score: rug.score, norm: rug.score_normalised ?? '?' }), 'RugCheck — suplemen', `https://rugcheck.xyz/tokens/${mint}`);

@@ -62,3 +62,41 @@ test('D5: bukti + peringatan XYZ/contoh tidak mengutip halaman/pool Bonk', () =>
   assert.equal(bonk.pool.address, BONK_POOL);
   assert.ok(bonk.evidence.some((e) => String(e.url || '').includes('coingecko.com/en/coins/bonk')));
 });
+
+test('D3: Meme Alpha di layar bandingkan mengikuti sinyalnya (20, bukan 25)', () => {
+  const items = demoCompareFor(DEMO_MINT);
+  const alpha = items.find((x) => x.symbol === 'ALPHA');
+  const v = computeVerdict({
+    mintAuthority: alpha.mintAuthority, freezeAuthority: 'revoked',
+    liquidityUsd: alpha.liquidityUsd, top10Pct: alpha.top10Pct,
+    priceChange24h: alpha.priceChange24h, poolAgeDays: 100,
+    holderCount: 1000, honeypot: 'no', failed: [],
+  });
+  // Likuiditas <500k (+10), top10 >25% (+10) = 20 WATCH.
+  assert.equal(v.score, 20);
+  assert.equal(v.verdict, 'WATCH');
+  assert.equal(alpha.score, v.score);
+  assert.equal(alpha.verdict, v.verdict);
+});
+
+test('D4: moneyFraming fixture eksak sama dengan buildMoneyFraming (ID + EN)', async () => {
+  const { buildMoneyFraming } = await import('../verdict.mjs');
+  const { translateFixtureProse } = await import('../server-i18n.mjs');
+  for (const addr of [DEMO_MINT, BONK_MINT, JUP_MINT]) {
+    const check = DEMO_CHECKS[addr];
+    const pct = check.signals.priceChange24h;
+    assert.equal(check.moneyFraming, buildMoneyFraming(pct, 'id'), addr);
+    assert.equal(translateFixtureProse(check.moneyFraming, 'en'), buildMoneyFraming(pct, 'en'), addr);
+  }
+});
+
+test('D9: peringatan creator contoh terlacak ke cek XYZ (bagian creator 4,0%)', () => {
+  const xyz = DEMO_CHECKS[DEMO_MINT];
+  assert.equal(xyz.signals.creatorPct, 4);
+  const row = xyz.evidence.find((e) => e.label === 'Bagian creator');
+  assert.ok(row, 'baris bukti Bagian creator harus ada');
+  assert.equal(row.value, '4,0%');
+  const alert2 = DEMO_ALERTS.find((a) => a.id === 'demo-alert-2');
+  assert.equal(alert2.after, '4,0%', 'after peringatan harus sama dengan nilai cek saat ini');
+  assert.ok(!String(row.url || '').includes('bonk'), 'baris XYZ tidak boleh mengutip Bonk (D5)');
+});

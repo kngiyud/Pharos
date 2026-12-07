@@ -60,7 +60,7 @@ DEMO_CHECKS[DEMO_MINT] = demoCheck({
   signals: {
     liquidityUsd: 84000, top10Pct: 41, mintAuthority: 'active', freezeAuthority: 'revoked',
     priceChange24h: -18.2, poolAgeDays: 3, holderCount: 1204, gtVerified: true,
-    honeypot: 'unknown', creatorPct: null, failed: [],
+    honeypot: 'unknown', creatorPct: 4, failed: [],
   },
   pool: { address: null, dex: 'Orca', createdAt: '2026-12-03T09:41:00+07:00', ageDays: 3, lockedLiquidityPct: 0 },
   price: { usd: 0.00001234, change24h: -18.2 },
@@ -78,7 +78,7 @@ DEMO_CHECKS[DEMO_MINT] = demoCheck({
   ],
 });
 DEMO_CHECKS[DEMO_MINT].conclusion = 'Token Baru XYZ berisiko tinggi. Otoritas mint masih aktif — suplai bisa ditambah kapan saja. Likuiditas kecil ($84,000). Jangan masuk besar, dan jangan masuk sama sekali bila tidak siap kehilangan semuanya.';
-DEMO_CHECKS[DEMO_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp82 ribu — turun 18,2% dalam 24 jam.';
+DEMO_CHECKS[DEMO_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp81.800 — turun 18,2% dalam 24 jam.';
 // XYZ fiktif: baris bukti tanpa URL — nilainya contoh, tidak mengutip
 // halaman/pool Bonk (D5). Baris Solscan (alamat XYZ sendiri) tetap ber-URL.
 DEMO_CHECKS[DEMO_MINT].evidence = [
@@ -92,6 +92,7 @@ DEMO_CHECKS[DEMO_MINT].evidence = [
   ev('Fee transfer', 'Tidak dijalankan di mode demo', 'RugCheck + Solana RPC', '', 'unknown'),
   ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'unknown'),
   ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'unknown'),
+  ev('Bagian creator', '4,0%', 'CoinGecko — token info', ''),
   ev('Skor RugCheck', '—', 'RugCheck — suplemen (gagal dijangkau)', '', 'failed'),
   ev('GoPlus — suplemen', 'Tidak dijalankan di mode demo', 'GoPlus — token security (Solana)', '', 'unknown'),
 ];
@@ -116,7 +117,7 @@ DEMO_CHECKS[BONK_MINT] = demoCheck({
   ],
 });
 DEMO_CHECKS[BONK_MINT].conclusion = 'Bonk perlu diwaspadai. 10 holder terbesar memegang 40,8%. Tetap hati-hati, periksa lagi sebelum memutuskan.';
-DEMO_CHECKS[BONK_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp111 ribu — naik 10,8% dalam 24 jam.';
+DEMO_CHECKS[BONK_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp110.800 — naik 10,8% dalam 24 jam.';
 DEMO_CHECKS[BONK_MINT].evidence = [
   ev('Likuiditas pool', '$184.912', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
   ev('10 holder terbesar', '40,8%', 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/bonk'),
@@ -152,7 +153,7 @@ DEMO_CHECKS[JUP_MINT] = demoCheck({
   ],
 });
 DEMO_CHECKS[JUP_MINT].conclusion = 'Jupiter perlu diwaspadai. 10 holder terbesar memegang 64,7%. Tetap hati-hati, periksa lagi sebelum memutuskan.';
-DEMO_CHECKS[JUP_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp118 ribu — naik 18,5% dalam 24 jam.';
+DEMO_CHECKS[JUP_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp118.500 — naik 18,5% dalam 24 jam.';
 DEMO_CHECKS[JUP_MINT].evidence = [
   ev('Likuiditas pool', '$1.435.147', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/C8Gr6AUuq9hEdSYJzoEpNcdjpojPZwqG5MtQbeouNNwg'),
   ev('10 holder terbesar', '64,7%', 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/jupiter-exchange-solana'),
@@ -203,7 +204,7 @@ export function demoCheckFor(address) {
 export const DEMO_COMPARE = {
   [DEMO_MINT]: [
     { address: DEMO_MINT, name: 'Token Baru XYZ', symbol: 'XYZ', liquidityUsd: 84000, top10Pct: 41, mintAuthority: 'active', priceChange24h: -18.2, verdict: 'HIGH', score: 85, recorded: true },
-    { address: '9yLmP2dR4sTgVwXyZaBcDeFgHiJkMnPqRsTuVwXyZ', name: 'Meme Alpha', symbol: 'ALPHA', liquidityUsd: 210000, top10Pct: 32, mintAuthority: 'revoked', priceChange24h: -4.1, verdict: 'WATCH', score: 25, recorded: true },
+    { address: '9yLmP2dR4sTgVwXyZaBcDeFgHiJkMnPqRsTuVwXyZ', name: 'Meme Alpha', symbol: 'ALPHA', liquidityUsd: 210000, top10Pct: 32, mintAuthority: 'revoked', priceChange24h: -4.1, verdict: 'WATCH', score: 20, recorded: true },
     { address: '5aBcD3eF6gHiJkLmNoPqRsTuVwXyZaBcDeFgHiJkLmN', name: 'Meme Beta', symbol: 'BETA', liquidityUsd: 1200000, top10Pct: 22, mintAuthority: 'revoked', priceChange24h: 3.2, verdict: 'LOW', score: 0, recorded: true },
   ],
   [BONK_MINT]: [
@@ -247,7 +248,7 @@ export const DEMO_WATCH = [
 export const DEMO_ALERTS = [
   {
     id: 'demo-alert-1', address: DEMO_MINT, name: 'Token Baru XYZ', type: 'liquidity',
-    title: 'Likuiditas turun lebih dari separuh', detail: 'Likuiditas Token Baru XYZ menyusut dari $168.000 menjadi $84.000.',
+    title: 'Likuiditas turun separuh atau lebih', detail: 'Likuiditas Token Baru XYZ menyusut dari $168.000 menjadi $84.000.',
     before: '$168.000', after: '$84.000', at: DEMO_TIME, atLabel: DEMO_TIME_LABEL, read: false, recorded: true,
     source: 'CoinGecko — pool Orca', url: '',
   },

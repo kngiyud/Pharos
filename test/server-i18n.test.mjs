@@ -100,7 +100,7 @@ test('EN serve demo check Bonk: tanpa prosa Indonesia; ID: identik fixture', asy
     assert.equal(hasIdProse(prose), false, 'prosa ID lolos di EN: ' + prose);
     assert.match(en.json.fetchedAtLabel, /Dec 6, 2026/);
     assert.match(en.json.conclusion, /Bonk/);
-    assert.match(en.json.moneyFraming, /Rp111,000/);
+    assert.match(en.json.moneyFraming, /Rp110,800/);
     // Breakdown dibangun ulang dari sinyal yang sama: poin + urutan sama.
     assert.deepEqual(en.json.breakdown.map((b) => b.points), fixture.breakdown.map((b) => b.points));
     assert.deepEqual(en.json.breakdown, computeVerdict(fixture.signals, 'en').breakdown);
