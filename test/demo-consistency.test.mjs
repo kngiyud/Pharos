@@ -3,7 +3,7 @@
 // Mengunci perbaikan D1 (Jupiter) dan D2 (WIF) dari audit 7 Des 2026.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEMO_CHECKS, DEMO_MINT, JUP_MINT, BONK_MINT, demoCandidates, demoCompareFor, demoCheckFor } from '../demo-data.mjs';
+import { DEMO_CHECKS, DEMO_MINT, JUP_MINT, BONK_MINT, DEMO_ALERTS, demoCandidates, demoCompareFor, demoCheckFor } from '../demo-data.mjs';
 import { computeVerdict } from '../verdict.mjs';
 
 test('kartu calon Jupiter sama dengan memo Jupiter', () => {
@@ -45,4 +45,20 @@ test('cek generik (alamat tak dikenal) ditandai dan disclosure-nya di depan', ()
   assert.match(generic.unknownLines[0], /contoh tetap, bukan data live/);
   // Fixture asli tidak ditandai generik.
   assert.equal(DEMO_CHECKS[DEMO_MINT].generic, undefined);
+});
+
+test('D5: bukti + peringatan XYZ/contoh tidak mengutip halaman/pool Bonk', () => {
+  const BONK_POOL = '5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9';
+  const bad = (u) => String(u || '').includes('bonk') || String(u || '').includes(BONK_POOL);
+  const xyz = DEMO_CHECKS[DEMO_MINT];
+  assert.equal(xyz.pool.address, null);
+  for (const e of xyz.evidence) assert.ok(!bad(e.url), e.label);
+  const generic = demoCheckFor('11111111111111111111111111111111111111111111');
+  assert.equal(generic.pool.address, null);
+  for (const e of generic.evidence) assert.ok(!bad(e.url), e.label);
+  for (const a of DEMO_ALERTS) assert.ok(!bad(a.url), a.id);
+  // Bonk sendiri tetap mengutip sumber aslinya.
+  const bonk = DEMO_CHECKS[BONK_MINT];
+  assert.equal(bonk.pool.address, BONK_POOL);
+  assert.ok(bonk.evidence.some((e) => String(e.url || '').includes('coingecko.com/en/coins/bonk')));
 });

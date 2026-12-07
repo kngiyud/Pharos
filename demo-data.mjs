@@ -62,7 +62,7 @@ DEMO_CHECKS[DEMO_MINT] = demoCheck({
     priceChange24h: -18.2, poolAgeDays: 3, holderCount: 1204, gtVerified: true,
     honeypot: 'unknown', creatorPct: null, failed: [],
   },
-  pool: { address: '5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9', dex: 'Orca', createdAt: '2026-12-03T09:41:00+07:00', ageDays: 3, lockedLiquidityPct: 0 },
+  pool: { address: null, dex: 'Orca', createdAt: '2026-12-03T09:41:00+07:00', ageDays: 3, lockedLiquidityPct: 0 },
   price: { usd: 0.00001234, change24h: -18.2 },
   verdict: 'HIGH', score: 85,
   breakdown: [
@@ -79,14 +79,16 @@ DEMO_CHECKS[DEMO_MINT] = demoCheck({
 });
 DEMO_CHECKS[DEMO_MINT].conclusion = 'Token Baru XYZ berisiko tinggi. Otoritas mint masih aktif — suplai bisa ditambah kapan saja. Likuiditas kecil ($84,000). Jangan masuk besar, dan jangan masuk sama sekali bila tidak siap kehilangan semuanya.';
 DEMO_CHECKS[DEMO_MINT].moneyFraming = 'Rp100 ribu yang masuk kemarin, nilainya sekarang sekitar Rp82 ribu — turun 18,2% dalam 24 jam.';
+// XYZ fiktif: baris bukti tanpa URL — nilainya contoh, tidak mengutip
+// halaman/pool Bonk (D5). Baris Solscan (alamat XYZ sendiri) tetap ber-URL.
 DEMO_CHECKS[DEMO_MINT].evidence = [
-  ev('Likuiditas pool', '$84.000', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
-  ev('10 holder terbesar', '41,0%', 'CoinGecko — top holders', 'https://www.coingecko.com/en/coins/bonk'),
+  ev('Likuiditas pool', '$84.000', 'CoinGecko — pool Orca', ''),
+  ev('10 holder terbesar', '41,0%', 'CoinGecko — top holders', ''),
   ev('Otoritas mint', 'Masih aktif', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + DEMO_MINT),
   ev('Otoritas freeze', 'Dicabut', 'Solana RPC — getAccountInfo', 'https://solscan.io/token/' + DEMO_MINT),
-  ev('Harga 24 jam', '-18,2%', 'CoinGecko — simple price', 'https://www.coingecko.com/en/coins/bonk'),
-  ev('Umur pool', '3 hari', 'CoinGecko — pool Orca', 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9'),
-  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', 'https://www.coingecko.com/en/coins/bonk', 'unknown'),
+  ev('Harga 24 jam', '-18,2%', 'CoinGecko — simple price', ''),
+  ev('Umur pool', '3 hari', 'CoinGecko — pool Orca', ''),
+  ev('Honeypot', 'Tidak diketahui', 'CoinGecko — token info (is_honeypot: unknown)', '', 'unknown'),
   ev('Fee transfer', 'Tidak dijalankan di mode demo', 'RugCheck + Solana RPC', '', 'unknown'),
   ev('Jual di riwayat pool', 'Tidak dijalankan di mode demo', 'GeckoTerminal — riwayat trade pool (publik)', '', 'unknown'),
   ev('Kontrol transfer', 'Tidak bisa dipastikan', 'Solana RPC + RugCheck + GoPlus', '', 'unknown'),
@@ -247,13 +249,13 @@ export const DEMO_ALERTS = [
     id: 'demo-alert-1', address: DEMO_MINT, name: 'Token Baru XYZ', type: 'liquidity',
     title: 'Likuiditas turun lebih dari separuh', detail: 'Likuiditas Token Baru XYZ menyusut dari $168.000 menjadi $84.000.',
     before: '$168.000', after: '$84.000', at: DEMO_TIME, atLabel: DEMO_TIME_LABEL, read: false, recorded: true,
-    source: 'CoinGecko — pool Orca', url: 'https://www.geckoterminal.com/solana/pools/5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9',
+    source: 'CoinGecko — pool Orca', url: '',
   },
   {
     id: 'demo-alert-2', address: DEMO_MINT, name: 'Token Baru XYZ', type: 'creator',
     title: 'Creator menjual sebagian besar bagiannya', detail: 'Bagian creator turun dari 22,0% menjadi 4,0%.',
     before: '22,0%', after: '4,0%', at: '2026-12-06T06:15:00+07:00', atLabel: '6 Des 2026, 06:15 WIB', read: true, recorded: true,
-    source: 'CoinGecko — token info', url: 'https://www.coingecko.com/en/coins/bonk',
+    source: 'CoinGecko — token info', url: '',
   },
   {
     id: 'demo-alert-3', address: DEMO_MINT, name: 'Token Baru XYZ', type: 'verdict',
