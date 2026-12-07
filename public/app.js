@@ -336,6 +336,7 @@ function chatEntryHTML(e) {
     return '<div class="msg-row">' + chatAvatar(leniFace(e.check.verdict)) + '<div class="chat-card">' + chatCardHTML(e.check) + '</div></div>';
   }
   if (e.kind === 'options') {
+    const scopeQ = /\?|\b(berita|apa|bagaimana|gimana|kenapa|kapan|siapa|apakah|tolong|jelaskan)\b/i.test(e.q);
     const body = e.cands.length
       ? 'Aku menemukan beberapa calon untuk “' + esc(e.q) + '”. Pilih SATU — ketuk untuk melihat alamat lengkapnya dulu.'
         + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
@@ -344,7 +345,9 @@ function chatEntryHTML(e) {
           + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? 'Likuiditas ' + fmtUSD(c.liquidityUsd) + ' · ' : '')
           + (c.holderCount ? c.holderCount.toLocaleString('id-ID') + ' holder' : 'holder tidak diketahui') + '</span></span></button>').join('')
         + '<div class="small muted" style="margin-top:8px">Agen tidak menebak — alamat lengkap dicek dulu sebelum diperiksa.</div>'
-      : 'Untuk “' + esc(e.q) + '”, aku tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Aku tidak menebak — tempel alamat mint lengkapnya ya, Kang.';
+      : scopeQ
+        ? 'Aku khusus periksa token Solana, jadi aku tidak bisa jawab berita atau pertanyaan umum. Tulis nama token atau tempel alamatnya — aku periksa likuiditas, holder, otoritas, dan honeypot-nya, lalu aku kasih kesimpulannya.<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">Contoh: Bonk</button></div>'
+        : 'Untuk “' + esc(e.q) + '”, aku tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Aku tidak menebak — tempel alamat mint lengkapnya ya, Kang.';
     return '<div class="msg-row">' + chatAvatar() + '<div class="bubble agent">' + body + '</div></div>';
   }
   if (e.kind === 'confirm') {
