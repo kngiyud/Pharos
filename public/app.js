@@ -173,12 +173,12 @@ function evidencePreviewHTML(check) {
   // tampil di ledger lengkap layar Bukti.
   const PREVIEW_HIDDEN_LABELS = ['Bagian creator', 'GoPlus — suplemen', 'Fee transfer', 'Jual di riwayat pool', 'Kontrol transfer'];
   const rows = (check.evidence || []).filter((e) => !PREVIEW_HIDDEN_LABELS.includes(e.label)).map((e, i) => {
-    const det = esc(e.source) + ' · ' + esc(e.time)
-      + (e.status === 'failed' ? '<br>Tidak tersedia / gagal' : '')
+    const det = esc(plainSource(e.source)) + ' · ' + esc(e.time)
+      + (e.status === 'failed' ? '<br>Tidak tersedia / gagal — ditulis jujur, bukan karangan.' : '')
       + (e.url ? '<br><a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '');
-    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(e.label) + ':</b> ' + esc(e.value) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
+    return '<div class="evrow2"><button class="evx' + (evOpen === i ? ' open' : '') + '" data-ev="' + i + '"><span class="rl"><span><b>' + esc(plainLabel(e.label)) + ':</b> ' + esc(plainValue(e)) + '</span><span class="bukti-tag">Bukti</span><span class="chev">▾</span></span><span class="det">' + det + '</span></button><a class="trade-btn" href="' + tradeUrl + '" target="_blank" rel="noopener">Trading ↗</a></div>';
   }).join('');
-  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk sumbernya. Ledger lengkap di “Lihat bukti”.</p>' + rows + '</div>';
+  return '<div class="card"><h3>Bukti ringkas</h3><p class="small muted" style="margin-top:4px">Ketuk Bukti untuk sumbernya. Lengkapnya di “Lihat bukti lengkap”.</p>' + rows + '</div>';
 }
 
 function memoMeta(check) {
@@ -537,20 +537,103 @@ function renderMemo() {
   loadMemoFoot(check);
 }
 
+// Bahasa awam untuk layar Bukti + pratinjau memo: label/nilai/sumber teknis
+// dari engine diterjemahkan di tampilan saja. Kontrak data (label teknis)
+// tidak berubah — filter pratinjau, langkah working, dan tes tetap memakainya.
+const PLAIN_LABELS = {
+  'Likuiditas pool': 'Uang yang bisa langsung ditukar',
+  '10 holder terbesar': '10 orang terbesar pegang',
+  'Jumlah holder': 'Jumlah pemegang',
+  'Otoritas mint': 'Pembuat bisa cetak koin baru?',
+  'Otoritas freeze': 'Pembuat bisa membekukan koin?',
+  'Ekstensi Token-2022': 'Fitur tambahan token',
+  'Harga 24 jam': 'Harga 24 jam',
+  'Umur pool': 'Sudah berapa lama diperdagangkan',
+  'Honeypot': 'Bisa dijual atau tidak? (honeypot)',
+  'Skor RugCheck': 'Nilai pemeriksa luar (RugCheck)',
+  'LP terkunci (RugCheck)': 'Uang pool yang terkunci',
+  'Risiko RugCheck': 'Risiko menurut RugCheck',
+  'GoPlus — bisa mint': 'GoPlus: pembuat bisa cetak koin?',
+  'GoPlus — bisa dibekukan': 'GoPlus: pembuat bisa membekukan?',
+  'GoPlus — metadata bisa diubah': 'GoPlus: info token bisa diubah?',
+  'GoPlus — transfer hook': 'GoPlus: ada kait transfer?',
+  'GoPlus — suplemen': 'Pemeriksa luar (GoPlus)',
+  'Fee transfer': 'Potongan saat pindah tangan',
+  'Jual di riwayat pool': 'Sudah ada yang berhasil jual?',
+  'Kontrol transfer': 'Pembuat bisa memblokir jualan?',
+  'Bagian creator': 'Bagian pembuat',
+};
+const EXT_NAMES = {
+  transferFeeConfig: 'fee transfer', metadataPointer: 'penunjuk metadata', tokenMetadata: 'info token',
+  transferHook: 'kait transfer', permanentDelegate: 'delegasi permanen', pausable: 'bisa dijeda',
+  nonTransferable: 'tak bisa dipindah', defaultAccountState: 'status akun bawaan',
+  mintCloseAuthority: 'otoritas tutup mint', interestBearingConfig: 'bunga',
+  confidentialTransferMint: 'transfer rahasia', confidentialTransferFeeConfig: 'fee transfer rahasia',
+  scaledUiAmountConfig: 'skala jumlah', groupPointer: 'penunjuk grup',
+  groupMemberPointer: 'penunjuk anggota grup', tokenGroup: 'grup token', tokenGroupMember: 'anggota grup',
+};
+function plainLabel(l) { return PLAIN_LABELS[l] || l; }
+function plainExtList(v) { return String(v).split(',').map((s) => EXT_NAMES[s.trim()] || s.trim()).join(', '); }
+function plainValue(e) {
+  const v = e.value;
+  if (e.label === 'Otoritas mint' || e.label === 'Otoritas freeze') {
+    if (v === 'Dicabut') return 'Tidak bisa';
+    if (v === 'Masih aktif') return 'Masih bisa';
+    return v;
+  }
+  if (e.label === 'Honeypot') {
+    if (v === 'Tidak terdeteksi — simulasi jual berhasil') return 'Bisa dijual — simulasi berhasil';
+    if (v === 'Simulasi jual gagal — belum tentu honeypot') return 'Belum pasti — simulasi gagal, bukan berarti honeypot';
+    if (v === 'Ya — ditandai CoinGecko') return 'Ya — ditandai CoinGecko';
+    if (v === 'Tidak') return 'Tidak';
+    return v;
+  }
+  if (e.label === 'Fee transfer') {
+    if (v === '0% — tidak ada fee') return 'Tidak ada potongan';
+    if (v === 'Tidak dilaporkan') return 'Tidak ada datanya';
+    const m = String(v).match(/^([\d.,]+)% dari setiap transfer$/);
+    if (m) return m[1] + '% dari setiap pindahan';
+    return v;
+  }
+  if (e.label === 'Jual di riwayat pool') {
+    const m = String(v).match(/^(\d+) jual dari (\d+) trade terakhir$/);
+    if (m) return Number(m[1]) === 0 ? 'Belum ada yang berhasil jual dari ' + m[2] + ' jualan terakhir' : m[1] + ' dari ' + m[2] + ' jualan terakhir berhasil';
+    if (v === 'Gagal diambil') return 'Tidak bisa diambil';
+    return v;
+  }
+  if (e.label === 'Kontrol transfer') {
+    if (v === 'Tidak ada — program token tidak bisa memblokir jual') return 'Tidak bisa memblokir jualan';
+    const m = String(v).match(/^Ada: (.+)$/);
+    if (m) return 'Ada: ' + plainExtList(m[1]);
+    return v;
+  }
+  if (e.label === 'Ekstensi Token-2022') return plainExtList(v);
+  if (e.label === 'GoPlus — bisa mint') {
+    if (v === 'Masih bisa mint') return 'Masih bisa cetak koin baru';
+    if (v === 'Tidak bisa mint') return 'Tidak bisa cetak koin baru';
+    return v;
+  }
+  return v;
+}
+function plainSource(s) {
+  const base = String(s || '').split(' — ')[0];
+  return base.replace('Jupiter Ultra', 'Jupiter');
+}
+
 function renderEvidence() {
   const check = state.currentCheck;
   if (!check) { location.hash = '#/'; return; }
-  const rows = (check.evidence || []).map((e) => '<div class="ev-row"><span><b>' + esc(e.label) + '</b><br><span class="muted small">' + esc(e.source) + ' · ' + esc(e.time) + '</span></span><span class="rv">' + esc(e.value)
+  const rows = (check.evidence || []).map((e) => '<div class="ev-row"><span><b>' + esc(plainLabel(e.label)) + '</b><br><span class="muted small">' + esc(plainSource(e.source)) + ' · ' + esc(e.time) + '</span></span><span class="rv">' + esc(plainValue(e))
     + (e.url ? '<a class="src" href="' + esc(e.url) + '" target="_blank" rel="noopener">sumber ↗</a>' : '')
     + (e.status === 'failed' ? '<span class="st-failed"><br>Tidak tersedia / gagal</span>' : '') + '</span></div>').join('');
   const breakdown = (check.breakdown || []).map((b) => '<div class="kv"><span>' + esc(b.reason) + '</span><b>+' + b.points + '</b></div>').join('');
-  view.innerHTML = '<h1>Bukti</h1><p class="lead">Setiap angka di memo berasal dari baris di bawah. ' + esc(check.token.name) + ' ' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</p>'
+  view.innerHTML = '<h1>Bukti</h1><p class="lead">Di bawah ini semua pemeriksaan yang Mus lakukan, ditulis dengan bahasa sederhana. Yang gagal ditulis jujur. ' + esc(check.token.name) + ' ' + verdictBadge(check.verdict) + modeTag(check.recorded) + '</p>'
     + conflictBlock(check)
-    + '<div class="card"><h3>Ledger bukti</h3>' + rows + '</div>'
-    + '<div class="card"><h3>Cara verdict dihitung</h3><div style="margin-top:6px">' + (breakdown || '<p class="small muted">Tidak ada faktor risiko yang terpicu — skor 0.</p>') + '</div>'
+    + '<div class="card"><h3>Semua pemeriksaan</h3>' + rows + '</div>'
+    + '<div class="card"><h3>Kenapa verdictnya begini</h3><div style="margin-top:6px">' + (breakdown || '<p class="small muted">Tidak ada faktor risiko yang terpicu — skor 0.</p>') + '</div>'
     + '<div class="kv"><span><b>Total skor</b></span><b>' + check.score + '</b></div>'
-    + '<p class="small muted" style="margin-top:8px">Batas: 0–19 RISIKO RENDAH, 20–54 WASPADA, 55+ RISIKO TINGGI. Bila ada cek inti yang gagal (tidak semua), verdict selalu WASPADA — tidak pernah RISIKO RENDAH maupun RISIKO TINGGI dari data yang tidak lengkap. Bila semua cek inti gagal: TAK DIKETAHUI.' + (check.capped ? ' Verdict pemeriksaan ini dibatasi di WASPADA karena ada cek yang gagal.' : '') + (check.floored ? ' Verdict pemeriksaan ini dinaikkan ke WASPADA karena ada cek yang gagal.' : '') + '</p></div>'
-    + '<div class="card" id="quoteCard"><h3>Simulasi jual</h3><p class="small muted">Meminta kuote Jupiter (hanya kuote, tanpa eksekusi)…</p></div>'
+    + '<p class="small muted" style="margin-top:8px">Skor 0–19 = risiko rendah, 20–54 = waspada, 55 ke atas = risiko tinggi. Kalau ada pemeriksaan inti yang gagal, verdict tidak pernah jadi risiko rendah.' + (check.capped ? ' Verdict pemeriksaan ini dibatasi di WASPADA karena ada cek yang gagal.' : '') + (check.floored ? ' Verdict pemeriksaan ini dinaikkan ke WASPADA karena ada cek yang gagal.' : '') + '</p></div>'
+    + '<div class="card" id="quoteCard"><h3>Tes bisa dijual atau tidak</h3><p class="small muted">Meminta kuote Jupiter (hanya kuote, tanpa eksekusi)…</p></div>'
     + '<a class="ghost-btn" href="#/memo">Kembali ke memo</a>';
   // Kuote Jupiter: best-effort, kegagalan dinyatakan jujur.
   api('/api/quote?inputMint=' + encodeURIComponent(check.token.address) + '&amount=100000000')
@@ -561,7 +644,9 @@ function renderEvidence() {
         const labels = (q.routeLabels || []).join(', ');
         const dec = check.token && typeof check.token.decimals === 'number' ? check.token.decimals : null;
         const amt = dec !== null ? (100000000 / Math.pow(10, dec)).toLocaleString('id-ID') + ' ' + esc(check.token.symbol || 'token') : '100.000.000 unit dasar';
-        el.innerHTML = '<h3>Simulasi jual</h3><p class="small" style="margin-top:6px">Kuote ' + esc(q.source || 'Jupiter') + ' (hanya kuote, tanpa eksekusi): menjual ' + amt + ' akan menerima <b>' + esc(q.outAmount) + ' lamport SOL</b> (dampak harga ' + esc(q.priceImpactPct) + '%, ' + esc(q.routePlan) + ' rute' + (labels ? ': ' + esc(labels) : '') + ').</p>';
+        const solNum = Number(q.outAmount) / 1e9;
+        const out = Number.isFinite(solNum) ? solNum.toLocaleString('id-ID', { maximumFractionDigits: 6 }) + ' SOL' : esc(q.outAmount) + ' lamport';
+        el.innerHTML = '<h3>Tes bisa dijual atau tidak</h3><p class="small" style="margin-top:6px">Tes jual (hanya perkiraan kuote, bukan jual sungguhan): menjual ' + amt + ' diperkirakan menerima <b>' + out + '</b> (dampak harga ' + esc(q.priceImpactPct) + '%' + (labels ? ', lewat ' + esc(labels) : '') + ').</p>';
       } else {
         let extra = '';
         // Perkiraan aritmetika dari harga CoinGecko — BUKAN kuote Jupiter.
@@ -573,12 +658,12 @@ function renderEvidence() {
           const value = amount * priceUsd;
           extra = '<p class="small" style="margin-top:6px">Perkiraan dari harga CoinGecko saat ini (' + fmtPrice(priceUsd) + ' per token): ' + amount.toLocaleString('id-ID') + ' ' + esc(check.token.symbol || 'token') + ' ≈ <b>' + fmtPrice(value) + '</b>. Ini hitungan aritmetika dari harga — bukan kuote Jupiter, dan tidak membuktikan token bisa dijual.</p>';
         }
-        el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || 'Tidak tersedia.') + '</p>' + extra;
+        el.innerHTML = '<h3>Tes bisa dijual atau tidak</h3><p class="small muted" style="margin-top:6px">' + esc(q.reason || 'Tidak tersedia.') + '</p>' + extra;
       }
     })
     .catch(() => {
       const el = $('#quoteCard');
-      if (el) el.innerHTML = '<h3>Simulasi jual</h3><p class="small muted" style="margin-top:6px">Tidak tersedia saat ini.</p>';
+      if (el) el.innerHTML = '<h3>Tes bisa dijual atau tidak</h3><p class="small muted" style="margin-top:6px">Tidak tersedia saat ini.</p>';
     });
 }
 
