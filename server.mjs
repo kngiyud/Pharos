@@ -434,7 +434,12 @@ function readBody(req) {
     let buf = '';
     req.on('data', (c) => { buf += c; if (buf.length > 65536) req.destroy(); });
     req.on('end', () => {
-      try { resolve(JSON.parse(buf || '{}')); } catch { resolve({}); }
+      try {
+        const v = JSON.parse(buf || '{}');
+        // Body JSON non-objek (null, array, angka, string, boolean) -> {} :
+        // handler di bawah mengasumsikan objek dan akan crash bila null.
+        resolve(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {});
+      } catch { resolve({}); }
     });
   });
 }
@@ -442,8 +447,18 @@ function readBody(req) {
 const LOGO_HOSTS = new Set(['coin-images.coingecko.com', 'assets.geckoterminal.com']);
 const logoCache = new Map();
 
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+async function handleRequest(req, res) {
+  let url;
+  try {
+    // '//...' ditolak mentah: new URL('//', base) throw dan mematikan proses,
+    // dan '//host' terurai sebagai host lain yang tetap menyajikan index.
+    if (typeof req.url !== 'string' || req.url.startsWith('//')) throw new Error('bad url');
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end('{"error":"bad url"}');
+    return;
+  }
   const p = url.pathname;
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
@@ -799,6 +814,17 @@ const server = http.createServer(async (req, res) => {
 
   res.writeHead(404, { 'content-type': 'application/json' });
   res.end(JSON.stringify({ error: 'not found' }));
+}
+
+// Jaring pengaman: throw yang lolos dari handler tidak boleh mematikan proses.
+const server = http.createServer((req, res) => {
+  handleRequest(req, res).catch((e) => {
+    console.error(e);
+    try {
+      if (!res.headersSent) res.writeHead(500, { 'content-type': 'application/json' });
+      res.end('{"error":"internal"}');
+    } catch { /* soket sudah mati */ }
+  });
 });
 
 // Pantauan otomatis — hanya mode live; berhenti bila aplikasi mati.

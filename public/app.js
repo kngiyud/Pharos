@@ -859,7 +859,7 @@ function chatChartHTML(check) {
 }
 
 function chatCardHTML(check) {
-  const tok = check.token;
+  const tok = (check && check.token) || {};
   const initial = esc((tok.symbol || tok.name || '?').slice(0, 1));
   const logo = tok.imageUrl
     ? '<span class="memo-logo">' + initial + '<img src="/api/logo?u=' + encodeURIComponent(tok.imageUrl) + '" alt="Logo ' + esc(tok.name) + '" onerror="this.remove()"></span>'
@@ -940,9 +940,10 @@ function chatEntryHTML(e) {
   }
   if (e.kind === 'options') {
     const scopeQ = /\?|\b(berita|apa|bagaimana|gimana|kenapa|kapan|siapa|apakah|tolong|jelaskan|news|what|how|why|when|who|is|are|can|could|should|tell|explain)\b/i.test(e.q);
+    const dis = e.answered ? ' disabled' : '';
     const body = e.cands.length
       ? esc(t('chat.foundCandidates', { q: e.q }))
-        + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"><span class="dot">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
+        + e.cands.map((c, i) => '<button class="cand" data-opt="' + i + '"' + dis + '><span class="dot">' + esc((c.symbol || '?')[0]) + logoImgHTML(c.imageUrl, c.name) + '</span><span><b>' + esc(c.name) + ' (' + esc(c.symbol) + ')</b>'
           + (c.note ? ' <span class="best">' + esc(c.note) + '</span>' : '')
           + '<span class="meta"><br>' + shortAddr(c.address) + ' · ' + (c.gtVerified ? esc(t('chat.verified')) + ' · ' : '')
           + (c.liquidityUsd !== null && c.liquidityUsd !== undefined ? esc(t('chat.liquidity', { usd: fmtUSD(c.liquidityUsd) })) + ' · ' : '')
@@ -1029,6 +1030,13 @@ async function chatStartCheck(addr) {
     clearInterval(timer);
     chatAbort = null;
     if (!res.ok) throw new Error(check.error || ('HTTP ' + res.status));
+    // Batal menang dalam race: jangan render apa pun, chat tetap bisa dipakai.
+    if (entry.cancelled) return;
+    // Respons malformed (mis. body terbaca '{}') tidak boleh jadi kartu:
+    // kartu tanpa token membuat renderChatMsgs throw di setiap render.
+    if (!check.token || typeof check.token !== 'object' || !check.signals) {
+      throw new Error('Bad check response');
+    }
     if (check.noResults) {
       entry.done = true; entry.noResults = true; entry.message = check.message || '';
       state.currentCheck = null;
@@ -1054,8 +1062,12 @@ function onChatClick(e) {
   if (el.dataset.chipEx) { chatAsk(el.dataset.chipEx); return; }
   if (el.dataset.opt !== undefined) {
     const entry = [...state.chatLog].reverse().find((x) => x.kind === 'options');
-    const cand = entry && entry.cands[Number(el.dataset.opt)];
+    if (!entry || entry.answered) return;
+    const cand = entry.cands[Number(el.dataset.opt)];
     if (!cand) return;
+    // Satu klik = satu konfirmasi; ketukan cepat berikutnya diabaikan dan
+    // tombolnya tampil nonaktif setelah render ulang.
+    entry.answered = true;
     chatPush({ kind: 'confirm', cand, answered: false });
     return;
   }

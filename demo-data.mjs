@@ -172,7 +172,7 @@ export function demoCandidates(query) {
     return [{ address: BONK_MINT, name: 'Bonk', symbol: 'BONK', imageUrl: 'https://coin-images.coingecko.com/coins/images/28600/large/bonk.jpg?1696527587', poolAgeDays: 219, liquidityUsd: 184912, holderCount: 1015203, gtVerified: true, note: 'Paling meyakinkan' }];
   }
   if (q.includes('jup')) {
-    return [{ address: JUP_MINT, name: 'Jupiter', symbol: 'JUP', imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489', poolAgeDays: 700, liquidityUsd: 52400000, holderCount: 812000, gtVerified: true, note: 'Paling meyakinkan' }];
+    return [{ address: JUP_MINT, name: 'Jupiter', symbol: 'JUP', imageUrl: 'https://coin-images.coingecko.com/coins/images/34188/large/jup.png?1704266489', poolAgeDays: 992, liquidityUsd: 1435147, holderCount: 825126, gtVerified: true, note: 'Paling meyakinkan' }];
   }
   if (q.includes('xyz')) {
     return [
@@ -205,7 +205,7 @@ export const DEMO_COMPARE = {
   ],
   [BONK_MINT]: [
     { address: BONK_MINT, name: 'Bonk', symbol: 'BONK', liquidityUsd: 184912, top10Pct: 40.78, mintAuthority: 'revoked', priceChange24h: 10.8, verdict: 'WATCH', score: 30, recorded: true },
-    { address: '6gqaSuVPvpEkoYGb7GE1gouixhKDmYxUHdbgcqto4FNM', name: 'WIF', symbol: 'WIF', liquidityUsd: 250794, top10Pct: 85.48, mintAuthority: 'revoked', priceChange24h: -99.99, verdict: 'HIGH', score: 55, recorded: true },
+    { address: '6gqaSuVPvpEkoYGb7GE1gouixhKDmYxUHdbgcqto4FNM', name: 'WIF', symbol: 'WIF', liquidityUsd: 250794, top10Pct: 85.48, mintAuthority: 'revoked', priceChange24h: -99.99, verdict: 'WATCH', score: 45, recorded: true },
     { address: '6RLhPtPZGED9sdiwCKzhug6rej2tsL69rcPh4JHKK7cY', name: 'POPCAT', symbol: 'POPCAT', liquidityUsd: 212324065, top10Pct: 100, mintAuthority: 'revoked', priceChange24h: -0.07, verdict: 'WATCH', score: 30, recorded: true },
   ],
 };
