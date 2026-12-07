@@ -105,6 +105,7 @@ const I18N_ID = {
   'memo.solscan': 'Buka di Solscan ↗',
   'deskpanel.title': 'Laporan',
   'deskpanel.empty': 'Pilih token di chat — laporannya tampil di sini.',
+  'deskpanel.checking': 'Memeriksa {name}…',
   'memo.fullMemo': 'Memo lengkap →',
   'memo.seeEvidence': 'Lihat bukti lengkap',
   'memo.explainSimple': 'Jelaskan lebih sederhana',
@@ -376,6 +377,7 @@ const I18N_EN = {
   'memo.solscan': 'Open in Solscan ↗',
   'deskpanel.title': 'Report',
   'deskpanel.empty': 'Pick a token in the chat — its report shows here.',
+  'deskpanel.checking': 'Checking {name}…',
   'memo.fullMemo': 'Full memo →',
   'memo.seeEvidence': 'See full evidence',
   'memo.explainSimple': 'Explain more simply',
@@ -1018,7 +1020,7 @@ function chatChartHTML(check) {
   return html;
 }
 
-function chatCardHTML(check) {
+function chatCardHTML(check, withChartTabs) {
   const tok = (check && check.token) || {};
   const initial = esc((tok.symbol || tok.name || '?').slice(0, 1));
   const logo = tok.imageUrl
@@ -1034,7 +1036,7 @@ function chatCardHTML(check) {
     + '<div class="addr">' + esc(tok.address) + '</div>'
     + '<div class="sub2 small">' + esc(t('memo.poolChecked', { dex: tok.dex || 'Solana', label: check.fetchedAtLabel })) + '</div>'
     + unknownBlock(check)
-    + chatChartHTML(check)
+    + (withChartTabs ? chartHTML(check) : chatChartHTML(check))
     + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
     + evidencePreviewHTML(check)
     + memoMeta(check)
@@ -1164,20 +1166,39 @@ function renderChatMsgs() {
    terdelegasi di #chatMsgs. */
 let deskPanelCheck;
 let deskPanelLang = '';
+let deskPanelPending = '';
+/* Pemeriksaan yang sedang berjalan: panel menampilkan kartu progress,
+   bukan memo lama, sampai check selesai (berhasil/gagal/batal). */
+let deskPending = null;
+function renderPanelChart(check) {
+  const el = document.getElementById('deskPanel');
+  if (!el) return;
+  const box = el.querySelector('#chartBox');
+  if (box) box.innerHTML = chartSVG(check);
+  const cap = el.querySelector('#chartCap');
+  if (cap) cap.innerHTML = chartCap(check);
+  el.querySelectorAll('[data-tf]').forEach((b) => b.classList.toggle('on', b.dataset.tf === chartTf));
+  el.querySelectorAll('[data-pt]').forEach((c) => { c.onclick = () => { chartSel = Number(c.dataset.pt); renderPanelChart(check); }; });
+}
 function renderDeskPanel() {
   const el = document.getElementById('deskPanel');
   if (!el) return;
   const check = state.currentCheck;
-  if (check === deskPanelCheck && lang === deskPanelLang) return;
-  const isNew = !!check && check !== deskPanelCheck;
+  const pendingLabel = deskPending ? deskPending.label : '';
+  if (check === deskPanelCheck && lang === deskPanelLang && pendingLabel === deskPanelPending) return;
+  const isNew = (!!check && check !== deskPanelCheck) || pendingLabel !== deskPanelPending;
   deskPanelCheck = check;
   deskPanelLang = lang;
-  if (!check) {
+  deskPanelPending = pendingLabel;
+  if (deskPending) {
+    el.innerHTML = '<div class="deskpanel-head">' + esc(deskPending.label) + '</div>'
+      + '<div class="chat-card deskpanel-new"><div class="bubble agent"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span> ' + esc(t('deskpanel.checking', { name: deskPending.label })) + '</div></div>';
+  } else if (!check) {
     el.innerHTML = '<div class="deskpanel-head">' + esc(t('deskpanel.title')) + '</div>'
       + '<div class="empty">' + esc(t('deskpanel.empty')) + '</div>';
   } else {
     el.innerHTML = '<div class="deskpanel-head">' + esc(check.token.name) + ' <span class="muted small">' + esc(t('memo.score', { score: check.score })) + '</span></div>'
-      + '<div class="chat-card' + (isNew ? ' deskpanel-new' : '') + '">' + chatCardHTML(check) + '</div>';
+      + '<div class="chat-card' + (isNew ? ' deskpanel-new' : '') + '">' + chatCardHTML(check, true) + '</div>';
     el.querySelectorAll('[data-ev]').forEach((b) => {
       b.onclick = () => { const row = b.closest('.evx'); if (row) row.classList.toggle('open'); };
     });
@@ -1187,6 +1208,12 @@ function renderDeskPanel() {
         location.hash = '#/';
         chatPush({ kind: 'why', check: state.currentCheck });
       };
+    });
+    el.querySelectorAll('[data-tf]').forEach((b) => {
+      b.onclick = () => { chartTf = b.dataset.tf; chartSel = -1; renderPanelChart(check); };
+    });
+    el.querySelectorAll('[data-pt]').forEach((c) => {
+      c.onclick = () => { chartSel = Number(c.dataset.pt); renderPanelChart(check); };
     });
   }
   watchLeniSlots();
@@ -1233,6 +1260,8 @@ async function chatStartCheck(addr) {
   if (chatAbort) return;
   const entry = { kind: 'progress', addr, stepIdx: 0, check: null, done: false, cancelled: false, error: null, noResults: false, message: '' };
   chatPush(entry);
+  deskPending = { label: shortAddr(addr) };
+  renderDeskPanel();
   chatAbort = new AbortController();
   leniIdleOff();
   const timer = setInterval(() => {
@@ -1268,6 +1297,8 @@ async function chatStartCheck(addr) {
     entry.done = true; entry.error = e.message;
     renderChatMsgs(); chatScroll();
   } finally {
+    deskPending = null;
+    renderDeskPanel();
     pokeLeniIdle();
   }
 }
