@@ -46,7 +46,8 @@ const I18N_ID = {
   'shell.drawerLiveTitle': 'Mode live',
   'shell.drawerLiveText': 'Data langsung dari CoinGecko Pro + Solana RPC + RugCheck.',
   'shell.drawerDemoTitle': 'Mode demo',
-  'shell.drawerDemoText': 'Data contoh yang ditandai Recorded. Mode live memakai kunci CoinGecko dari .env.',
+  'shell.drawerDemoText': 'Data contoh yang ditandai Recorded.',
+  'shell.language': 'Bahasa',
   'nav.home': 'Beranda',
   'nav.watch': 'Pantauan',
   'nav.history': 'Riwayat',
@@ -86,6 +87,7 @@ const I18N_ID = {
   'evidencePreview.unavailable': 'Tidak tersedia / gagal — ditulis jujur, bukan karangan.',
   'memo.pageTitle': 'Memo riset',
   'memo.score': 'skor {score}/100',
+  'memo.scoreLegend': 'Skor 0–19 rendah · 20–54 waspada · 55+ risiko tinggi',
   'memo.poolChecked': 'Pool {dex} · diperiksa {label}',
   'memo.attr': 'Verdict dihitung agen dari data di atas, bukan dari CoinGecko.<br>Data by CoinGecko API · Skor {score} dari rules yang dipublikasikan di README.',
   'memo.holders': '{n} holder',
@@ -112,33 +114,34 @@ const I18N_ID = {
   'steps.4.sum': 'RugCheck (best-effort) + status honeypot dari CoinGecko.',
   'steps.5.label': 'Hitung verdict',
   'steps.5.sum': 'Rules deterministik + bobot yang dipublikasikan.',
-  'chat.greeting': 'Halo, Kang. Mau periksa token apa? Tulis namanya, atau tempel alamatnya. Aku yang periksa, Kang tinggal baca kesimpulannya.',
-  'chat.demoNote': 'Mode demo: data contoh yang ditandai Recorded.',
+  'chat.greeting': 'Halo. Mau periksa token apa? Tulis namanya, atau tempel alamatnya. Aku yang periksa, kamu tinggal baca kesimpulannya.',
+  'chat.demoNote': 'Mode demo: data contoh yang ditandai Recorded — contoh tetap, bukan data live.',
   'chat.example': 'Contoh: {name}',
   'chat.placeholder': 'Tulis nama token atau tempel alamat…',
+  'chat.typeFirst': 'Tulis nama token atau tempel alamatnya dulu.',
   'chat.send': 'Kirim',
   'chat.searching': 'Mencari calon token untuk “{q}”…',
   'chat.searchFailed': 'Pencarian gagal: {msg}',
   'chat.searchFailedRetry': 'Coba lagi sebentar lagi.',
   'chat.waitCheck': 'Tunggu pemeriksaan selesai dulu.',
-  'chat.checking': 'Aku periksa ya, Kang…',
+  'chat.checking': 'Aku periksa ya…',
   'chat.cancelled': 'Pemeriksaan dibatalkan.',
   'chat.checkFailed': 'Pemeriksaan gagal: {msg}',
   'chat.retry': 'Coba lagi',
   'chat.retryNote': 'Tempel alamat mint lengkap (32–44 karakter) dari Solscan atau halaman pool.',
   'chat.noResultsDefault': 'Token tidak ditemukan di indeks CoinGecko.',
-  'chat.confirmTitle': 'Periksa alamat LENGKAP ini dulu, Kang.',
+  'chat.confirmTitle': 'Periksa alamat LENGKAP ini dulu.',
   'chat.verified': 'Terverifikasi CoinGecko',
   'chat.liquidity': 'Likuiditas {usd}',
   'chat.holdersUnknown': 'holder tidak diketahui',
   'chat.noGuess': 'Agen tidak menebak — alamat lengkap dicek dulu sebelum diperiksa.',
   'chat.scope': 'Aku khusus periksa token Solana, jadi aku tidak bisa jawab berita atau pertanyaan umum. Tulis nama token atau tempel alamatnya — aku periksa likuiditas, holder, otoritas, dan honeypot-nya, lalu aku kasih kesimpulannya.',
-  'chat.noCandidates': 'Untuk “{q}”, aku tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Aku tidak menebak — tempel alamat mint lengkapnya ya, Kang.',
+  'chat.noCandidates': 'Untuk “{q}”, aku tidak menemukan calon token yang cukup meyakinkan di indeks CoinGecko. Aku tidak menebak — tempel alamat mint lengkapnya ya.',
   'chat.foundCandidates': 'Aku menemukan beberapa calon untuk “{q}”. Pilih SATU — ketuk untuk melihat alamat lengkapnya dulu.',
   'chat.yes': 'Ya, token ini',
   'chat.no': 'Bukan, cari lagi',
-  'chat.nope': 'Oke, tulis nama atau alamat lain ya, Kang.',
-  'chat.whyTitle': 'Ini alasan verdictnya, Kang:',
+  'chat.nope': 'Oke, tulis nama atau alamat lain ya.',
+  'chat.whyTitle': 'Ini alasan verdictnya:',
   'chat.whyNone': 'Tidak ada faktor risiko yang terpicu — skor 0. Makanya verdictnya {label}.',
   'chat.whyTotal': 'Total skor {score}/100.',
   'chat.whyQ.LOW': 'Kenapa risikonya rendah?',
@@ -308,7 +311,8 @@ const I18N_EN = {
   'shell.drawerLiveTitle': 'Live mode',
   'shell.drawerLiveText': 'Live data from CoinGecko Pro + Solana RPC + RugCheck.',
   'shell.drawerDemoTitle': 'Demo mode',
-  'shell.drawerDemoText': 'Sample data marked Recorded. Live mode uses the CoinGecko key from .env.',
+  'shell.drawerDemoText': 'Sample data marked Recorded.',
+  'shell.language': 'Language',
   'nav.home': 'Home',
   'nav.watch': 'Watchlist',
   'nav.history': 'History',
@@ -348,6 +352,7 @@ const I18N_EN = {
   'evidencePreview.unavailable': 'Unavailable / failed — written honestly, not made up.',
   'memo.pageTitle': 'Research memo',
   'memo.score': 'score {score}/100',
+  'memo.scoreLegend': 'Score 0–19 low · 20–54 caution · 55+ high risk',
   'memo.poolChecked': 'Pool {dex} · checked {label}',
   'memo.attr': 'The verdict is computed by the agent from the data above, not by CoinGecko.<br>Data by CoinGecko API · Score {score} from the rules published in the README.',
   'memo.holders': '{n} holders',
@@ -374,33 +379,34 @@ const I18N_EN = {
   'steps.4.sum': 'RugCheck (best-effort) + honeypot status from CoinGecko.',
   'steps.5.label': 'Compute the verdict',
   'steps.5.sum': 'Deterministic rules + published weights.',
-  'chat.greeting': 'Hi, Kang. Which token should I check? Type its name, or paste its address. I’ll do the checking — you just read the conclusion.',
-  'chat.demoNote': 'Demo mode: sample data marked Recorded.',
+  'chat.greeting': 'Hi. Which token should I check? Type its name, or paste its address. I’ll do the checking — you just read the conclusion.',
+  'chat.demoNote': 'Demo mode: sample data marked Recorded — fixed examples, not live data.',
   'chat.example': 'Example: {name}',
   'chat.placeholder': 'Type a token name or paste an address…',
+  'chat.typeFirst': 'Type a token name or paste an address first.',
   'chat.send': 'Send',
   'chat.searching': 'Searching for token candidates for “{q}”…',
   'chat.searchFailed': 'Search failed: {msg}',
   'chat.searchFailedRetry': 'Try again shortly.',
   'chat.waitCheck': 'Wait for the current check to finish.',
-  'chat.checking': 'Checking now, Kang…',
+  'chat.checking': 'Checking now…',
   'chat.cancelled': 'Check cancelled.',
   'chat.checkFailed': 'Check failed: {msg}',
   'chat.retry': 'Try again',
   'chat.retryNote': 'Paste the full mint address (32–44 characters) from Solscan or the pool page.',
   'chat.noResultsDefault': 'Token not found in the CoinGecko index.',
-  'chat.confirmTitle': 'Check this FULL address first, Kang.',
+  'chat.confirmTitle': 'Check this FULL address first.',
   'chat.verified': 'CoinGecko verified',
   'chat.liquidity': 'Liquidity {usd}',
   'chat.holdersUnknown': 'holder count unknown',
   'chat.noGuess': 'The agent never guesses — the full address is checked before any inspection.',
   'chat.scope': 'I only check Solana tokens, so I can’t answer news or general questions. Type a token name or paste its address — I’ll check its liquidity, holders, authorities, and honeypot risk, then give you the conclusion.',
-  'chat.noCandidates': 'For “{q}”, I couldn’t find a convincing token candidate in the CoinGecko index. I won’t guess — paste the full mint address, Kang.',
+  'chat.noCandidates': 'For “{q}”, I couldn’t find a convincing token candidate in the CoinGecko index. I won’t guess — paste the full mint address.',
   'chat.foundCandidates': 'I found a few candidates for “{q}”. Pick ONE — tap to see the full address first.',
   'chat.yes': 'Yes, this token',
   'chat.no': 'No, search again',
-  'chat.nope': 'OK, type another name or address, Kang.',
-  'chat.whyTitle': 'Here’s why the verdict is what it is, Kang:',
+  'chat.nope': 'OK, type another name or address.',
+  'chat.whyTitle': 'Here’s why the verdict is what it is:',
   'chat.whyNone': 'No risk factor was triggered — score 0. That’s why the verdict is {label}.',
   'chat.whyTotal': 'Total score {score}/100.',
   'chat.whyQ.LOW': 'Why is the risk low?',
@@ -790,14 +796,15 @@ function memoHTML(check) {
     + verdictBadge(check.verdict) + ' <span class="muted small">' + esc(t('memo.score', { score: check.score })) + '</span> ' + modeTag(check.recorded) + '</div>'
     + '<span class="memo-leni"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span></span></div>'
     + '<div class="scorebar"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + barColor + '"></i></div>'
+    + '<div class="small muted">' + esc(t('memo.scoreLegend')) + '</div>'
     + '<div class="addr">' + esc(tok.address) + '</div>'
     + '<div class="sub2 small">' + esc(t('memo.poolChecked', { dex: tok.dex || 'Solana', label: check.fetchedAtLabel })) + '</div>'
+    + unknownBlock(check)
     + chartHTML(check)
     + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
     + evidencePreviewHTML(check)
     + memoMeta(check)
     + '<div class="why">' + esc(check.conclusion) + '</div>'
-    + unknownBlock(check)
     + '</div></div>'
     + conflictBlock(check)
     + platformLinksHTML(check)
@@ -870,14 +877,15 @@ function chatCardHTML(check) {
     + verdictBadge(check.verdict) + ' <span class="muted small">' + esc(t('memo.score', { score: check.score })) + '</span> ' + modeTag(check.recorded) + '</div>'
     + '<span class="memo-leni"><span class="mascot" aria-hidden="true">' + leniFace(check.verdict) + '</span></span></div>'
     + '<div class="scorebar"><i style="width:' + Math.max(0, Math.min(100, check.score)) + '%;background:' + scoreBarColor(check.score) + '"></i></div>'
+    + '<div class="small muted">' + esc(t('memo.scoreLegend')) + '</div>'
     + '<div class="addr">' + esc(tok.address) + '</div>'
     + '<div class="sub2 small">' + esc(t('memo.poolChecked', { dex: tok.dex || 'Solana', label: check.fetchedAtLabel })) + '</div>'
+    + unknownBlock(check)
     + chatChartHTML(check)
     + (check.moneyFraming ? '<p class="money">' + esc(check.moneyFraming) + '</p>' : '')
     + evidencePreviewHTML(check)
     + memoMeta(check)
     + '<div class="why">' + esc(check.conclusion) + '</div>'
-    + unknownBlock(check)
     + conflictBlock(check)
     + '<div class="chat-actions"><a class="btn primary" href="#/bukti">' + esc(t('memo.seeEvidence')) + '</a><a class="btn ghost" href="https://dexscreener.com/solana/' + esc(tok.address) + '" target="_blank" rel="noopener">' + esc(t('memo.trading')) + '</a></div>'
     + '<div style="margin-top:10px"><a class="small" href="#/memo">' + esc(t('memo.fullMemo')) + '</a></div>'
@@ -1120,6 +1128,7 @@ function renderChat() {
     const q = inp.value;
     inp.value = '';
     inp.focus();
+    if (!q.trim()) { toast(t('chat.typeFirst')); return; }
     chatAsk(q);
   };
   $('#chatMsgs').addEventListener('click', onChatClick);
@@ -1808,6 +1817,13 @@ function closeDrawer() { document.body.classList.remove('drawer-open'); }
 $('#btnDrawerTop').onclick = openDrawer;
 $('#btnDrawerClose').onclick = closeDrawer;
 $('#drawerOverlay').onclick = closeDrawer;
+function syncDrawerLang() {
+  document.querySelectorAll('[data-drawer-lang]').forEach((b) => b.classList.toggle('on', b.dataset.drawerLang === lang));
+}
+document.querySelectorAll('[data-drawer-lang]').forEach((b) => {
+  b.onclick = () => { setLang(b.dataset.drawerLang); syncDrawerLang(); closeDrawer(); };
+});
+syncDrawerLang();
 $('#drawer').addEventListener('click', (ev) => { if (ev.target.closest('a')) closeDrawer(); });
 
 function syncModeUI() {

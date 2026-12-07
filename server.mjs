@@ -587,7 +587,10 @@ async function handleRequest(req, res) {
         return sendJson(res, 200, { noResults: true, address, recorded: MODE === 'demo',
           message: 'Token tidak ditemukan di indeks CoinGecko. Token bonding-curve yang belum lulus atau token yang belum terindeks tidak bisa diperiksa agen ini.' });
       }
-      recordHistory(check);
+      // Cek generik (alamat tak dikenal di mode demo) tidak masuk riwayat:
+      // kalau tidak, riwayat bersama terisi entri HIGH menakutkan yang tidak
+      // pernah diminta pemakai sesi lain.
+      if (!check.generic) recordHistory(check);
       saveState();
       return sendJson(res, 200, check);
     } catch (e) {

@@ -193,7 +193,8 @@ export function demoCheckFor(address) {
   generic.token.symbol = 'CONTOH';
   generic.conclusion = generic.conclusion.replace('Token Baru XYZ', 'Token Contoh');
   generic.evidence = generic.evidence.map((e) => ({ ...e, url: e.url ? e.url.replace(DEMO_MINT, address) : e.url }));
-  generic.unknownLines = [...generic.unknownLines, 'Mode demo: angka di atas adalah contoh tetap, bukan data live token ini.'];
+  generic.unknownLines = ['Mode demo: angka di atas adalah contoh tetap, bukan data live token ini.', ...generic.unknownLines];
+  generic.generic = true;
   return generic;
 }
 
