@@ -25,7 +25,6 @@ Video demo: [demo-video.mp4](demo-video.mp4) (103 detik, caption Bahasa Indonesi
 Butuh **Node.js 18+**. Tanpa `npm install` — hanya modul bawaan Node.
 
 ```bash
-cd app
 node server.mjs
 ```
 
@@ -367,25 +366,25 @@ jalan.
 ## Struktur file
 
 ```
-app/
-  server.mjs        # server HTTP Node stdlib: static + proxy /api/*
-  live-check.mjs    # parsing respons live -> sinyal + evidence (teruji fixture)
-  verdict.mjs       # mesin verdict deterministik + template penjelasan + alert
-  demo-data.mjs     # snapshot mode demo (ditandai Recorded)
-  public/
-    index.html      # shell + filter kaca cair (SVG displacement)
-    styles.css      # CSS tulis tangan, palet Mint, nol request eksternal
-    app.js          # SPA hash-routing: chat, calon, konfirmasi, memo, bukti, ...
-    logo.png        # logo Pharos — lingkaran Mint Dalam, huruf P gradien mint
-  screenshots/      # tangkapan layar dari APLIKASI YANG BERJALAN (mode demo)
-  .env.example      # contoh konfigurasi, tanpa kunci asli
-  .gitignore        # menutupi .env dan data.json
+server.mjs        # server HTTP Node stdlib: static + proxy /api/*
+live-check.mjs    # parsing respons live -> sinyal + evidence (teruji fixture)
+verdict.mjs       # mesin verdict deterministik + template penjelasan + alert
+demo-data.mjs     # snapshot mode demo (ditandai Recorded)
+public/
+  index.html      # shell + filter kaca cair (SVG displacement)
+  styles.css      # CSS tulis tangan, palet Mint, nol request eksternal
+  app.js          # SPA hash-routing: chat, calon, konfirmasi, memo, bukti, ...
+  logo.png        # logo Pharos — lingkaran Mint Dalam, huruf P gradien mint
+screenshots/      # tangkapan layar dari APLIKASI YANG BERJALAN (mode demo)
+.env.example      # contoh konfigurasi, tanpa kunci asli
+.gitignore        # menutupi .env dan data.json
 ```
 
 ## Troubleshooting
 
 - **Selalu mode demo:** `COINGECKO_API_KEY` belum disetel di `.env`, atau
-  server dijalankan dari folder lain. Jalankan dari folder `app/`.
+  server dijalankan dari folder lain. Jalankan dari folder repo (tempat
+  `server.mjs` berada).
 - **401 dari CoinGecko:** kunci salah, atau kunci Demo dipakai ke host Pro.
   Kunci Analyst memakai host `pro-api.coingecko.com` + header
   `x-cg-pro-api-key`. Jangan pakai kunci Demo di host Pro (error 10011).
