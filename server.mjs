@@ -7,6 +7,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   computeVerdict, buildSimpleExplanation, diffChecks, detectAlerts, detectThresholdCross, renderAlertText, VERDICT_LABELS,
@@ -45,9 +46,18 @@ try {
 } catch { /* tidak ada .env: tetap jalan, mode demo bila kunci kosong */ }
 const PORT = Number(process.env.PORT || 3000);
 const CG_KEY = process.env.COINGECKO_API_KEY || '';
+// Jalur DEV-ONLY (default mati, env COINGECKO_VIA_HELPER=1): CoinGecko
+// lewat helper konektor terdaftar (custom.coingecko) alih-alih fetch
+// langsung. Kunci TIDAK PERNAH transit di proses ini — helper yang
+// memegang kredensial lewat koneksi terdaftar dan hanya menjawab GET.
+// Dipakai untuk verifikasi live tanpa kunci di env; jalur judge (kunci
+// env) tidak berubah. Bila helper tidak ada/gagal, cgGet menjawab gagal
+// dengan jujur seperti 401.
+const CG_VIA_HELPER = process.env.COINGECKO_VIA_HELPER === '1';
+const CG_HELPER = path.join(process.env.HOME || '', 'workspace/custom-connectors/custom.coingecko/bin/coingecko.py');
 const CG_HOST = 'https://pro-api.coingecko.com/api/v3';
 const RPC_URL = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
-const MODE = CG_KEY ? 'live' : 'demo';
+const MODE = (CG_KEY || CG_VIA_HELPER) ? 'live' : 'demo';
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -127,9 +137,31 @@ async function cgGet(path, params = {}) {
   if (!CG_ALLOW.some((p) => path === p || path.startsWith(p))) {
     return { ok: false, status: 400, json: null, error: 'path tidak diizinkan' };
   }
+  if (CG_VIA_HELPER) return cgGetViaHelper(path, params);
   const qs = new URLSearchParams(params).toString();
   const url = CG_HOST + path + (qs ? '?' + qs : '');
   return fetchJson(url, { headers: { 'x-cg-pro-api-key': CG_KEY } });
+}
+
+// CoinGecko via helper konektor terdaftar: subprocess `coingecko.py get`,
+// stdout JSON. Bentuk hasil sama dengan fetchJson.
+function cgGetViaHelper(path, params = {}) {
+  return new Promise((resolve) => {
+    const args = ['get', path];
+    for (const [k, v] of Object.entries(params)) args.push('--param', `${k}=${v}`);
+    execFile('python3', [CG_HELPER, ...args], { timeout: 30000, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) {
+        const m = String(stderr || '').match(/HTTP (\d+)/);
+        resolve({ ok: false, status: m ? Number(m[1]) : 0, json: null, error: m ? `HTTP ${m[1]}` : 'helper CoinGecko gagal' });
+        return;
+      }
+      try {
+        resolve({ ok: true, status: 200, json: JSON.parse(stdout) });
+      } catch {
+        resolve({ ok: false, status: 0, json: null, error: 'helper: JSON tidak valid' });
+      }
+    });
+  });
 }
 
 async function rpcGetAccountInfo(mint) {

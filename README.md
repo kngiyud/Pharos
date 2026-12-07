@@ -50,6 +50,11 @@ di-log, dan dijaga agar tidak bocor ke respons API. Bila kunci salah atau host
 salah, CoinGecko menjawab 401/403 dan aplikasi menampilkan kegagalan dengan
 jujur (lihat "Batasan" di bawah).
 
+Jalur verifikasi dev-only: `COINGECKO_VIA_HELPER=1` membuat server memakai
+helper konektor CoinGecko terdaftar (bukan fetch langsung) — kunci tidak
+pernah transit di proses ini. Default mati; jalur judge (kunci env) tidak
+berubah. Diuji `test/helper-bridge.test.mjs`.
+
 ## How CoinGecko API is used
 
 All CoinGecko calls are made **server-side only**, through a path allowlist, with
