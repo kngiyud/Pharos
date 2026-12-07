@@ -236,6 +236,7 @@ const T = {
   errNotFoundWatch: ['Token tidak ditemukan — tidak bisa dipantau.', 'Token not found — it cannot be watched.'],
   errWatchAddFailed: ['Gagal menambah pantauan — sumber data tidak menjawab.', 'Failed to add a watch — the data source did not answer.'],
   errThreshold: ['Ambang harus angka lebih dari 0 (USD).', 'The threshold must be a number greater than 0 (USD).'],
+  errBadBody: ['Body request tidak valid: harus objek JSON.', 'Invalid request body: must be a JSON object.'],
   errAlertsBool: ['alertsEnabled harus boolean.', 'alertsEnabled must be a boolean.'],
   errInterval: ['watchIntervalMin harus salah satu dari 5, 15, 30, 60.', 'watchIntervalMin must be one of 5, 15, 30, 60.'],
   errNoHistoryExplain: ['Belum ada pemeriksaan untuk token ini.', 'No check has been run for this token yet.'],

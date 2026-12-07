@@ -497,6 +497,12 @@ function sendFile(res, filePath, type) {
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
+// Body yang TIDAK VALID (JSON rusak, JSON bukan objek, atau >64KB) ditandai
+// BAD_BODY agar handler menjawab 400 — dulu dinormalkan diam-diam ke {}
+// sehingga body salah tipe lolos sebagai update kosong 200 (F6). Body
+// KOSONG (tidak ada) tetap {} agar POST tanpa body tetap no-op 200.
+const BAD_BODY = Object.freeze({ __badBody: true });
+
 function readBody(req) {
   return new Promise((resolve) => {
     let buf = '';
@@ -510,20 +516,28 @@ function readBody(req) {
       if (buf.length > 65536) { tooLarge = true; buf = ''; }
     });
     req.on('end', () => {
-      if (tooLarge) { resolve({}); return; }
+      if (tooLarge) { resolve(BAD_BODY); return; }
+      if (!buf) { resolve({}); return; }
       try {
-        const v = JSON.parse(buf || '{}');
-        // Body JSON non-objek (null, array, angka, string, boolean) -> {} :
-        // handler di bawah mengasumsikan objek dan akan crash bila null.
-        resolve(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : {});
-      } catch { resolve({}); }
+        const v = JSON.parse(buf);
+        // Body JSON non-objek (null, array, angka, string, boolean) -> BAD_BODY:
+        // handler di bawah mengasumsikan objek dan akan crash bila null (F1),
+        // dan normalisasi diam-diam ke {} menyembunyikan body salah tipe (F6).
+        resolve(v !== null && typeof v === 'object' && !Array.isArray(v) ? v : BAD_BODY);
+      } catch { resolve(BAD_BODY); }
     });
-    req.on('error', () => resolve({}));
+    req.on('error', () => resolve(BAD_BODY));
   });
 }
 
 const LOGO_HOSTS = new Set(['coin-images.coingecko.com', 'assets.geckoterminal.com']);
 const logoCache = new Map();
+
+function logoUrlOk(u) {
+  // Hanya https + host allowlist + TANPA port eksplisit: host allowlist
+  // dengan :8443 lolos cek hostname dan fetch-nya menggantung (F7).
+  return !!u && u.protocol === 'https:' && u.port === '' && LOGO_HOSTS.has(u.hostname);
+}
 
 async function handleRequest(req, res) {
   let url;
@@ -537,7 +551,7 @@ async function handleRequest(req, res) {
     res.end('{"error":"bad url"}');
     return;
   }
-  const p = url.pathname;
+  const p = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : url.pathname;
 
   if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
     return sendFile(res, path.join(PUBLIC_DIR, 'index.html'), MIME['.html']);
@@ -553,7 +567,7 @@ async function handleRequest(req, res) {
   if (p === '/api/logo' && req.method === 'GET') {
     let u = null;
     try { u = new URL(url.searchParams.get('u') || ''); } catch { u = null; }
-    if (!u || u.protocol !== 'https:' || !LOGO_HOSTS.has(u.hostname)) {
+    if (!logoUrlOk(u)) {
       res.writeHead(400); res.end('bad logo url'); return;
     }
     const key = u.toString();
@@ -562,15 +576,54 @@ async function handleRequest(req, res) {
       res.writeHead(200, { 'content-type': hit.type, 'cache-control': 'public, max-age=86400' });
       res.end(hit.buf); return;
     }
+    // Fetch dengan redirect MANUAL: redirect bawaan fetch mengikuti Location
+    // tanpa memeriksa host tujuan — CDN yang meng-redirect ke host lain
+    // akan menjadikan endpoint ini proxy terbuka. Setiap hop divalidasi
+    // ulang ke allowlist (maks 4 upaya). Cap 512KB ditegakkan saat
+    // streaming + pra-cek content-length (dulu: sesudah unduh penuh).
+    const MAX_LOGO = 524288;
     try {
       const c = new AbortController();
       const t = setTimeout(() => c.abort(), 8000);
-      const r = await fetch(u.toString(), { signal: c.signal, headers: { accept: 'image/*' } });
-      clearTimeout(t);
-      const type = r.headers.get('content-type') || '';
-      if (!r.ok || !type.startsWith('image/')) { res.writeHead(502); res.end('logo unavailable'); return; }
-      const buf = Buffer.from(await r.arrayBuffer());
-      if (buf.length > 524288) { res.writeHead(502); res.end('logo too large'); return; }
+      let cur = u;
+      let buf = null;
+      let type = '';
+      try {
+        for (let hop = 0; hop < 4; hop++) {
+          const r = await fetch(cur.toString(), { signal: c.signal, headers: { accept: 'image/*' }, redirect: 'manual' });
+          const st = r.status;
+          if (st === 301 || st === 302 || st === 303 || st === 307 || st === 308) {
+            const loc = r.headers.get('location');
+            let next = null;
+            try { next = loc ? new URL(loc, cur) : null; } catch { next = null; }
+            if (!logoUrlOk(next)) { res.writeHead(502); res.end('logo unavailable'); return; }
+            cur = next;
+            continue;
+          }
+          type = r.headers.get('content-type') || '';
+          if (!r.ok || !type.startsWith('image/')) { res.writeHead(502); res.end('logo unavailable'); return; }
+          const cl = r.headers.get('content-length');
+          if (cl !== null && Number(cl) > MAX_LOGO) { res.writeHead(502); res.end('logo too large'); return; }
+          const chunks = [];
+          let total = 0;
+          if (r.body) {
+            const reader = r.body.getReader();
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              total += value.length;
+              if (total > MAX_LOGO) {
+                try { await reader.cancel(); } catch { /* abaikan */ }
+                res.writeHead(502); res.end('logo too large'); return;
+              }
+              chunks.push(value);
+            }
+          }
+          buf = Buffer.concat(chunks);
+          break;
+        }
+      } finally { clearTimeout(t); }
+      if (!buf || !buf.length) { res.writeHead(502); res.end('logo unavailable'); return; }
       if (logoCache.size >= 100) logoCache.delete(logoCache.keys().next().value);
       logoCache.set(key, { buf, type });
       res.writeHead(200, { 'content-type': type, 'cache-control': 'public, max-age=86400' });
@@ -598,6 +651,7 @@ async function handleRequest(req, res) {
   if (p === '/api/settings' && req.method === 'POST') {
     const lang = langOf(req);
     const body = await readBody(req);
+    if (body === BAD_BODY) return sendJson(res, 400, { error: tr('errBadBody', lang) });
     if (body.alertsEnabled !== undefined && typeof body.alertsEnabled !== 'boolean') {
       return sendJson(res, 400, { error: tr('errAlertsBool', lang) });
     }
@@ -813,6 +867,7 @@ async function handleRequest(req, res) {
   if (p === '/api/watch' && req.method === 'POST') {
     const body = await readBody(req);
     const lang = bodyLang(body, req);
+    if (body === BAD_BODY) return sendJson(res, 400, { error: tr('errBadBody', lang) });
     const address = String(body.address || '').trim();
     if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddressShort', lang) });
     if (state.watch.some((w) => w.address === address)) {
@@ -841,14 +896,16 @@ async function handleRequest(req, res) {
   if (p === '/api/watch/threshold' && req.method === 'POST') {
     const body = await readBody(req);
     const lang = bodyLang(body, req);
+    if (body === BAD_BODY) return sendJson(res, 400, { error: tr('errBadBody', lang) });
     const address = String(body.address || '').trim();
     if (!BASE58.test(address)) return sendJson(res, 400, { error: tr('errInvalidAddressShort', lang) });
     let t = body.thresholdUsd;
     if (t === null || t === '' || t === undefined) {
       t = null;
-    } else {
-      t = Number(t);
-      if (!Number.isFinite(t) || t <= 0) return sendJson(res, 400, { error: tr('errThreshold', lang) });
+    } else if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) {
+      // Ketat: hanya angka JSON yang diterima. Dulu Number(t) mengoersi
+      // true/[1]/"0.001" menjadi ambang yang tersimpan (F5).
+      return sendJson(res, 400, { error: tr('errThreshold', lang) });
     }
     let w = state.watch.find((x) => x.address === address);
     if (!w) {
@@ -897,6 +954,7 @@ async function handleRequest(req, res) {
 
   if (p === '/api/alerts/read' && req.method === 'POST') {
     const body = await readBody(req);
+    if (body === BAD_BODY) return sendJson(res, 400, { error: tr('errBadBody', langOf(req)) });
     const alert = state.alerts.find((a) => a.id === body.id);
     if (alert) alert.read = true;
     saveState();
