@@ -499,9 +499,14 @@ function renderChat() {
         + '<div class="chat-chips"><button class="chip" data-chip-ex="Bonk">Contoh: Bonk</button><button class="chip" data-chip-ex="Jupiter">Contoh: Jupiter</button><button class="chip" data-chip-ex="XYZ">Contoh: XYZ</button></div>',
     });
   }
+  const drawerCard = (state.status && state.status.mode === 'live')
+    ? '<div class="drawer-card"><b>Mode live</b><p>Data langsung dari CoinGecko Pro + Solana RPC + RugCheck.</p></div>'
+    : '<div class="drawer-card"><b>Mode demo</b><p>Data contoh yang ditandai Recorded. Mode live memakai kunci CoinGecko dari .env.</p></div>';
   view.innerHTML = '<div class="chat-wrap"><div id="chatMsgs"></div>'
     + '<form class="chat-composer" id="chatForm"><div class="composer-bar"><button type="button" id="btnDrawer" aria-label="Menu">≡</button><input type="text" id="chatInput" placeholder="Tulis nama token atau tempel alamat…" autocomplete="off"><button type="submit" aria-label="Kirim">➤</button></div></form></div>'
-    + '<div id="drawerOverlay"></div><aside id="drawer" aria-label="Menu"><div class="drawer-head"><b>Menu</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div><a href="#/pantau">Pantauan</a><a href="#/riwayat">Riwayat</a><a href="#/peringatan">Peringatan</a></aside>';
+    + '<div id="drawerOverlay"></div><aside id="drawer" aria-label="Menu"><div class="drawer-head"><img class="logo-img" src="logo.svg" alt="Logo Agen Riset Token"><b>Agen Riset Token</b><button type="button" id="btnDrawerClose" aria-label="Tutup">×</button></div>'
+    + drawerCard
+    + '<div class="drawer-sec">MENU</div><a href="#/" class="on"><span class="dic">💬</span>Beranda</a><a href="#/pantau"><span class="dic">📌</span>Pantauan</a><a href="#/riwayat"><span class="dic">🕘</span>Riwayat</a><a href="#/peringatan"><span class="dic">🔔</span>Peringatan</a><div class="drawer-foot">Data by CoinGecko API · Bukan saran finansial.</div></aside>';
   document.body.classList.remove('drawer-open');
   renderChatMsgs();
   $('#chatForm').onsubmit = (ev) => {
