@@ -1,5 +1,7 @@
 # Pharos
 
+**Pharos is a hackathon demo, not a service:** a Solana token due-diligence agent that gives plain-language verdicts from live CoinGecko data and on-chain evidence — built with limited resources and maximum effort. No wallet, no trading, no financial advice.
+
 **Pharos** adalah agen riset token Solana untuk hackathon **Long Tail** (CoinGecko API × Superteam),
 track **AI Agents**. Dibangun Desember 2026.
 
@@ -18,7 +20,7 @@ rules yang dipublikasikan di bawah.
 ![Memo riset](screenshots/03-memo.png)
 ![Ledger bukti](screenshots/04-bukti.png)
 
-Video demo: [demo-video.mp4](demo-video.mp4) (103 detik, caption Bahasa Indonesia, direkam dalam mode demo).
+Video demo: [demo-video.mp4](demo-video.mp4) (127 detik, narasi Bahasa Inggris, direkam dalam mode demo).
 
 ## Cara jalan
 
