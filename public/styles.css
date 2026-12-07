@@ -22,7 +22,7 @@ header.top{display:flex;align-items:center;gap:10px;padding:16px 0 8px}
 .mode-badge{margin-left:auto;font-size:11px;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
 .mode-badge.demo{color:var(--warn);border-color:rgba(251,191,36,.4)}
 .mode-badge.live{color:var(--safe);border-color:rgba(74,222,128,.4)}
-main{flex:1}
+main{flex:1;display:flex;flex-direction:column}
 h1{font-size:20px;line-height:1.3;margin:10px 0 4px}
 h2{font-size:17px;margin:14px 0 6px}
 .lead{color:var(--muted);font-size:13.5px}
@@ -53,8 +53,8 @@ input[type=number]:focus{border-color:var(--grad2)}
 .chat-input input{flex:1}
 .chat-input button{flex:none;background:linear-gradient(100deg,var(--grad1),var(--grad2));color:#fff;font-weight:700;border:none;border-radius:14px;padding:0 18px}
 /* chat Leni (beranda) */
-.chat-wrap{display:flex;flex-direction:column}
-#chatMsgs{display:flex;flex-direction:column}
+.chat-wrap{flex:1;display:flex;flex-direction:column}
+#chatMsgs{flex:1;display:flex;flex-direction:column}
 .msg-row{display:flex;gap:8px;align-items:flex-end;margin-top:10px}
 .msg-row.me{justify-content:flex-end}
 .msg-row .mini{flex:none;width:28px;height:28px}
